@@ -1,0 +1,22 @@
+<UserControl x:Class="RecompLauncherLibrary.RecompLauncherLibrarySettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="20">
+        <TextBlock Text="RecompLauncher location" Margin="0,0,0,5" />
+        <DockPanel LastChildFill="True">
+            <Button DockPanel.Dock="Right" Content="Browse..." Margin="10,0,0,0" Padding="10,2"
+                    Command="{Binding BrowseCommand}" />
+            <TextBox Text="{Binding Settings.LauncherLocation, UpdateSourceTrigger=PropertyChanged}" />
+        </DockPanel>
+        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.7"
+                   Text="Folder that contains recomplauncher.exe. Environment variables such as %LOCALAPPDATA% are supported. The default is %LOCALAPPDATA%\RecompLauncher\" />
+        <TextBlock Text="Release date metadata origin" Margin="0,20,0,5" />
+        <ComboBox SelectedIndex="{Binding Settings.ReleaseDateSourceIndex}">
+            <ComboBoxItem Content="Last update (&quot;released&quot;)" />
+            <ComboBoxItem Content="First release (&quot;first&quot;)" />
+            <ComboBoxItem Content="Original game (&quot;released&quot; under &quot;about&quot;, IGDB)" />
+        </ComboBox>
+        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.7"
+                   Text="Applies to newly imported games and to Download Metadata. If the chosen date is missing, the last update date is used." />
+    </StackPanel>
+</UserControl>

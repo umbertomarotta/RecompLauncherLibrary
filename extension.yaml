@@ -1,0 +1,12 @@
+Id: RecompLauncherLibrary_223e27df-6997-401f-b6b7-28bd63a20ed8
+Name: RecompLauncher Library
+Author: Umberto Marotta
+Version: 1.0.0
+Icon: icon.png
+Module: RecompLauncherLibrary.dll
+Type: GameLibrary
+Links:
+  - Name: RecompLauncher
+    Url: https://recomplauncher.com
+  - Name: GitHub
+    Url: https://github.com/umbertomarotta/RecompLauncherLibrary
