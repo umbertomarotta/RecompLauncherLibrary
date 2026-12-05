@@ -63,9 +63,12 @@ namespace RecompLauncherLibrary
             }
         }
 
-        /// <summary>Local copy kept by RecompLauncher itself.</summary>
-        public static string LocalCachePath =>
-            Path.Combine(Environment.ExpandEnvironmentVariables("%APPDATA%"), "com.recomplauncher.app", "cache", "pc-catalog.json");
+        /// <summary>Local copies kept by RecompLauncher itself, in order of preference (portable data folder first).</summary>
+        public static IEnumerable<string> LocalCachePaths()
+        {
+            yield return Path.Combine(LibraryFile.DataDir, "cache", "pc-catalog.json");
+            yield return Path.Combine(LibraryFile.AppDataDir, "cache", "pc-catalog.json");
+        }
 
         /// <summary>
         /// Returns the entries of the catalog's "apps" section matching the given ids (all entries if ids is null).
@@ -91,30 +94,32 @@ namespace RecompLauncherLibrary
 
         private static Dictionary<string, CatalogEntry> ReadLocal(ICollection<string> ids)
         {
-            var path = LocalCachePath;
-            try
+            foreach (var path in LocalCachePaths().Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (!File.Exists(path))
+                try
                 {
-                    return null;
-                }
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var sr = new StreamReader(fs))
-                using (var reader = new JsonTextReader(sr))
-                {
-                    var result = ReadApps(reader, ids);
-                    if (result.Count == 0 && ids == null)
+                    if (!File.Exists(path))
                     {
-                        return null; // empty or malformed, fall back to download
+                        continue;
                     }
-                    return result;
+                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var sr = new StreamReader(fs))
+                    using (var reader = new JsonTextReader(sr))
+                    {
+                        var result = ReadApps(reader, ids);
+                        if (result.Count == 0 && ids == null)
+                        {
+                            continue; // empty or malformed
+                        }
+                        return result;
+                    }
+                }
+                catch (Exception e)
+                {
+                    logger.Warn(e, "Failed to read local RecompLauncher catalog " + path);
                 }
             }
-            catch (Exception e)
-            {
-                logger.Warn(e, "Failed to read local RecompLauncher catalog " + path);
-                return null;
-            }
+            return null;
         }
 
         private static Dictionary<string, CatalogEntry> Download(ICollection<string> ids)

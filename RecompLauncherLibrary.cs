@@ -33,6 +33,7 @@ namespace RecompLauncherLibrary
         public RecompLauncherLibrary(IPlayniteAPI api) : base(api)
         {
             SettingsVm = new RecompLauncherLibrarySettingsViewModel(this);
+            LibraryFile.LauncherDir = () => SettingsVm.Settings.ResolvedLocation;
             Client = new RecompLauncherClient(this);
             Properties = new LibraryPluginProperties
             {

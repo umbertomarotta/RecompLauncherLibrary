@@ -24,8 +24,41 @@ namespace RecompLauncherLibrary
     {
         private static readonly ILogger logger = LogManager.GetLogger();
 
-        public static string FilePath =>
-            Path.Combine(Environment.ExpandEnvironmentVariables("%APPDATA%"), "com.recomplauncher.app", "library.json");
+        /// <summary>Set by the plugin: returns the RecompLauncher folder from the plugin settings.</summary>
+        public static Func<string> LauncherDir { get; set; }
+
+        public static string AppDataDir =>
+            Path.Combine(Environment.ExpandEnvironmentVariables("%APPDATA%"), "com.recomplauncher.app");
+
+        /// <summary>
+        /// Folder holding library.json. A portable RecompLauncher keeps it in a "data" folder beside the exe;
+        /// otherwise it lives in %APPDATA%\com.recomplauncher.app.
+        /// </summary>
+        public static string DataDir
+        {
+            get
+            {
+                try
+                {
+                    var launcherDir = LauncherDir?.Invoke();
+                    if (!string.IsNullOrWhiteSpace(launcherDir))
+                    {
+                        var portable = Path.Combine(launcherDir, "data");
+                        if (File.Exists(Path.Combine(portable, "library.json")))
+                        {
+                            return portable;
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    logger.Warn(e, "Failed to resolve portable RecompLauncher data folder");
+                }
+                return AppDataDir;
+            }
+        }
+
+        public static string FilePath => Path.Combine(DataDir, "library.json");
 
         /// <summary>Reads library.json. Returns null if it is missing or cannot be parsed.</summary>
         public static LibrarySnapshot Read()

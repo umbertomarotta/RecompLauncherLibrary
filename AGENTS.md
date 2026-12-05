@@ -19,7 +19,7 @@ A Playnite 10 **library plugin** (`Type: GameLibrary` in `extension.yaml`) for R
 | --- | --- |
 | `RecompLauncherLibrary.cs` | The plugin: `GetGames`, removal prompt (`OnLibraryUpdated`), logo scheduling, install/uninstall/play actions, `FillFromCatalog` |
 | `Controllers.cs` | Install and uninstall controllers; polling of `library.json` |
-| `LibraryFile.cs` | Reads `%APPDATA%\com.recomplauncher.app\library.json` |
+| `LibraryFile.cs` | Reads `library.json` from `<launcher folder>\data` (portable) or `%APPDATA%\com.recomplauncher.app` |
 | `CatalogClient.cs` | Streams the catalog (local `%APPDATA%\com.recomplauncher.app\cache\pc-catalog.json` first, then `https://recomplauncher.com/pc-catalog.json`), caches it in memory for 10 minutes |
 | `MetadataProvider.cs` | `LibraryMetadataProvider` ("Official Store" in Download Metadata) |
 | `Client.cs` | `LibraryClient`, the "3rd Party Clients" menu entry |

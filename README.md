@@ -39,14 +39,15 @@ If Playnite refuses to load the plugin because of an SDK version mismatch, lower
 
 ### Library import
 
-The plugin reads `%APPDATA%\com.recomplauncher.app\library.json`:
+The plugin reads `%APPDATA%\com.recomplauncher.app\library.json`. For a portable RecompLauncher it reads
+`data\library.json` beside `recomplauncher.exe` instead (in the folder set as RecompLauncher location), when that file exists:
 
 - Saved games are read from `settings.ui.saved` (`settings.saved` is also accepted, as an object or a list of ids).
 - Games listed in `installed` are marked installed, with the install folder taken from their `path` field.
 - Games that are saved but not in `installed` are marked not installed.
 
 A game is added only if it is not already in Playnite. For new games the plugin reads the `apps` section of
-`%APPDATA%\com.recomplauncher.app\cache\pc-catalog.json` (RecompLauncher's own copy), falling back to
+`cache\pc-catalog.json` in the same data folder (RecompLauncher's own copy, checked in the portable `data` folder, then `%APPDATA%\com.recomplauncher.app`), falling back to
 `https://recomplauncher.com/pc-catalog.json` if the local file is missing, unreadable or lacks a requested game (streamed in both cases, because the file is large) and sets:
 
 | Playnite field | Catalog source |
