@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using Newtonsoft.Json;
@@ -22,6 +23,7 @@ namespace RecompLauncherLibrary
         public string Hero { get; set; }
         public string Logo { get; set; }
         public string Repo { get; set; }
+        public string Author { get; set; }
         public string Description { get; set; }
 
         // From the "about" section
@@ -61,75 +63,132 @@ namespace RecompLauncherLibrary
             }
         }
 
+        /// <summary>Local copy kept by RecompLauncher itself.</summary>
+        public static string LocalCachePath =>
+            Path.Combine(Environment.ExpandEnvironmentVariables("%APPDATA%"), "com.recomplauncher.app", "cache", "pc-catalog.json");
+
         /// <summary>
-        /// Streams the (large) catalog and returns the entries of the "apps" section matching the given ids.
-        /// Returns null if the catalog could not be downloaded or parsed.
+        /// Returns the entries of the catalog's "apps" section matching the given ids (all entries if ids is null).
+        /// RecompLauncher's local catalog copy is used first; the online catalog is downloaded only if the local
+        /// file is missing, unreadable, or does not contain every requested id.
+        /// Returns null if no catalog could be read.
         /// </summary>
         public static Dictionary<string, CatalogEntry> Fetch(ICollection<string> ids)
+        {
+            var local = ReadLocal(ids);
+            if (local != null && (ids == null || ids.All(local.ContainsKey)))
+            {
+                return local;
+            }
+
+            if (local != null)
+            {
+                logger.Info("Local RecompLauncher catalog is missing some games, downloading the online catalog.");
+            }
+            var remote = Download(ids);
+            return remote ?? local; // a partial local copy beats nothing
+        }
+
+        private static Dictionary<string, CatalogEntry> ReadLocal(ICollection<string> ids)
+        {
+            var path = LocalCachePath;
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return null;
+                }
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var sr = new StreamReader(fs))
+                using (var reader = new JsonTextReader(sr))
+                {
+                    var result = ReadApps(reader, ids);
+                    if (result.Count == 0 && ids == null)
+                    {
+                        return null; // empty or malformed, fall back to download
+                    }
+                    return result;
+                }
+            }
+            catch (Exception e)
+            {
+                logger.Warn(e, "Failed to read local RecompLauncher catalog " + path);
+                return null;
+            }
+        }
+
+        private static Dictionary<string, CatalogEntry> Download(ICollection<string> ids)
         {
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var result = new Dictionary<string, CatalogEntry>(StringComparer.Ordinal);
-
                 using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) })
                 using (var stream = http.GetStreamAsync(CatalogUrl).GetAwaiter().GetResult())
                 using (var sr = new StreamReader(stream))
                 using (var reader = new JsonTextReader(sr))
                 {
-                    while (reader.Read())
-                    {
-                        if (reader.TokenType != JsonToken.PropertyName || (string)reader.Value != "apps")
-                        {
-                            continue;
-                        }
-
-                        reader.Read(); // StartArray
-                        while (reader.Read() && reader.TokenType == JsonToken.StartObject)
-                        {
-                            var app = JObject.Load(reader);
-                            var id = app.Value<string>("id");
-                            var about = app["about"] as JObject;
-                            if (id != null && (ids == null || ids.Contains(id)))
-                            {
-                                result[id] = new CatalogEntry
-                                {
-                                    Id = id,
-                                    Game = app.Value<string>("game"),
-                                    Name = app.Value<string>("name"),
-                                    Released = app.Value<string>("released"),
-                                    First = app.Value<string>("first"),
-                                    OriginalReleased = about?.Value<string>("released"),
-                                    Icon = app.Value<string>("icon"),
-                                    Cover = app.Value<string>("cover"),
-                                    Hero = app.Value<string>("hero"),
-                                    Logo = app.Value<string>("logo"),
-                                    Repo = app.Value<string>("repo"),
-                                    Description = app.Value<string>("description"),
-                                    IgdbUrl = about?.Value<string>("url"),
-                                    Developer = about?.Value<string>("developer"),
-                                    Publisher = about?.Value<string>("publisher"),
-                                    Series = about?.Value<string>("series"),
-                                    Summary = about?.Value<string>("summary"),
-                                    Rating = about == null ? null : (double?)about["rating"]
-                                };
-                                if (ids != null && result.Count == ids.Count)
-                                {
-                                    return result; // found everything, no need to read the rest
-                                }
-                            }
-                        }
-                        break;
-                    }
+                    return ReadApps(reader, ids);
                 }
-
-                return result;
             }
             catch (Exception e)
             {
                 logger.Error(e, "Failed to fetch RecompLauncher catalog");
                 return null;
             }
+        }
+
+        /// <summary>Streams the (large) catalog and collects the matching entries of the "apps" array.</summary>
+        private static Dictionary<string, CatalogEntry> ReadApps(JsonTextReader reader, ICollection<string> ids)
+        {
+            var result = new Dictionary<string, CatalogEntry>(StringComparer.Ordinal);
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonToken.PropertyName || (string)reader.Value != "apps")
+                {
+                    continue;
+                }
+
+                reader.Read(); // StartArray
+                while (reader.Read() && reader.TokenType == JsonToken.StartObject)
+                {
+                    var app = JObject.Load(reader);
+                    var id = app.Value<string>("id");
+                    if (id == null || (ids != null && !ids.Contains(id)))
+                    {
+                        continue;
+                    }
+
+                    var about = app["about"] as JObject;
+                    result[id] = new CatalogEntry
+                    {
+                        Id = id,
+                        Game = app.Value<string>("game"),
+                        Name = app.Value<string>("name"),
+                        Released = app.Value<string>("released"),
+                        First = app.Value<string>("first"),
+                        OriginalReleased = about?.Value<string>("released"),
+                        Icon = app.Value<string>("icon"),
+                        Cover = app.Value<string>("cover"),
+                        Hero = app.Value<string>("hero"),
+                        Logo = app.Value<string>("logo"),
+                        Repo = app.Value<string>("repo"),
+                        Author = app.Value<string>("author"),
+                        Description = app.Value<string>("description"),
+                        IgdbUrl = about?.Value<string>("url"),
+                        Developer = about?.Value<string>("developer"),
+                        Publisher = about?.Value<string>("publisher"),
+                        Series = about?.Value<string>("series"),
+                        Summary = about?.Value<string>("summary"),
+                        Rating = about == null ? null : (double?)about["rating"]
+                    };
+                    if (ids != null && result.Count == ids.Count)
+                    {
+                        return result; // found everything, no need to read the rest
+                    }
+                }
+                break;
+            }
+            return result;
         }
     }
 }

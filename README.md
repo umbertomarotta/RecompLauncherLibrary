@@ -46,7 +46,8 @@ The plugin reads `%APPDATA%\com.recomplauncher.app\library.json`:
 - Games that are saved but not in `installed` are marked not installed.
 
 A game is added only if it is not already in Playnite. For new games the plugin reads the `apps` section of
-`https://recomplauncher.com/pc-catalog.json` (streamed, because the file is large) and sets:
+`%APPDATA%\com.recomplauncher.app\cache\pc-catalog.json` (RecompLauncher's own copy), falling back to
+`https://recomplauncher.com/pc-catalog.json` if the local file is missing, unreadable or lacks a requested game (streamed in both cases, because the file is large) and sets:
 
 | Playnite field | Catalog source |
 | --- | --- |
@@ -54,7 +55,8 @@ A game is added only if it is not already in Playnite. For new games the plugin 
 | Release date | `released`, `first` or `about.released`, per the setting |
 | Icon / Cover / Background | `icon` / `cover` / `hero` |
 | Links | RecompLauncher website (`https://recomplauncher.com/game/<id>`), `recomplauncher://game/<id>`, GitHub page from `repo`, IGDB page from `about.url` |
-| Developers / Publishers / Series | `about.developer` / `about.publisher` / `about.series` |
+| Developers | `about.developer` plus `author` as an additional developer |
+| Publishers / Series | `about.publisher` / `about.series` |
 | Community score | `about.rating` |
 | Description | `description`, or `about.summary` if empty |
 | Platform | PC (Windows) |

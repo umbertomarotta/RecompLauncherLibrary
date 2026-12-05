@@ -144,7 +144,20 @@ namespace RecompLauncherLibrary
             var description = !string.IsNullOrWhiteSpace(entry.Description) ? entry.Description : entry.Summary;
             if (!string.IsNullOrWhiteSpace(description)) meta.Description = description;
 
+            // about.developer (IGDB) plus the catalog author as an additional developer.
             var developers = ToProperties(entry.Developer);
+            var author = entry.Author?.Trim();
+            if (!string.IsNullOrEmpty(author))
+            {
+                if (developers == null)
+                {
+                    developers = new HashSet<MetadataProperty>();
+                }
+                if (!developers.OfType<MetadataNameProperty>().Any(d => string.Equals(d.Name, author, StringComparison.OrdinalIgnoreCase)))
+                {
+                    developers.Add(new MetadataNameProperty(author));
+                }
+            }
             if (developers != null) meta.Developers = developers;
             var publishers = ToProperties(entry.Publisher);
             if (publishers != null) meta.Publishers = publishers;
