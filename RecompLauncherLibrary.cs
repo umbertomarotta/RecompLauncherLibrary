@@ -60,48 +60,75 @@ namespace RecompLauncherLibrary
             }
             lastSavedIds = lib.Saved.ToList();
 
-            var existing = PlayniteApi.Database.Games
+            var existingGames = PlayniteApi.Database.Games
                 .Where(g => g.PluginId == Id)
                 .GroupBy(g => g.GameId)
                 .ToDictionary(g => g.Key, g => g.First().Name);
 
-            var newIds = lib.Saved.Where(id => !existing.ContainsKey(id)).ToList();
-            Dictionary<string, CatalogEntry> catalog = null;
-            if (newIds.Count > 0)
+            var catalog = CatalogClient.GetAllCached();
+            if (catalog == null)
             {
-                catalog = CatalogClient.Fetch(newIds);
-                if (catalog == null)
+                logger.Warn("Catalog unavailable, new RecompLauncher games will be added on the next update.");
+            }
+
+            // The local catalog copy may be older than the library: if a game that is not in Playnite yet
+            // is missing from it, try the online catalog.
+            if (catalog != null)
+            {
+                var unknown = lib.Saved.Any(id => !catalog.ContainsKey(id) && !existingGames.Keys.Any(k => LibraryFile.BaseId(k) == id));
+                if (unknown)
                 {
-                    logger.Warn("Catalog unavailable, new RecompLauncher games will be added on the next update.");
+                    catalog = CatalogClient.GetOnline() ?? catalog;
                 }
             }
 
-            foreach (var id in lib.Saved)
+            foreach (var appId in lib.Saved)
             {
-                var installed = lib.Installed.TryGetValue(id, out var path);
-                var meta = new GameMetadata
+                // Apps with sub-games (such as "cogbox") become one Playnite game per sub-game, never the app itself.
+                var gameIds = new List<string>();
+                if (catalog != null && catalog.TryGetValue(appId, out var app) && app.SubGames.Count > 0)
                 {
-                    GameId = id,
-                    Source = new MetadataNameProperty("RecompLauncher"),
-                    Platforms = new HashSet<MetadataProperty> { new MetadataSpecProperty("pc_windows") },
-                    IsInstalled = installed,
-                    InstallDirectory = installed && !string.IsNullOrEmpty(path) ? path : null
-                };
-
-                if (existing.TryGetValue(id, out var existingName))
-                {
-                    meta.Name = existingName;
+                    gameIds.AddRange(app.SubGames.Select(s => s.Id));
                 }
-                else
+                foreach (var existingId in existingGames.Keys)
                 {
-                    if (catalog == null)
+                    if (LibraryFile.BaseId(existingId) == appId && !gameIds.Contains(existingId))
                     {
-                        continue;
+                        gameIds.Add(existingId);
                     }
-                    FillFromCatalog(meta, id, catalog.TryGetValue(id, out var entry) ? entry : null, Settings.ReleaseDateSource);
+                }
+                if (gameIds.Count == 0)
+                {
+                    gameIds.Add(appId);
                 }
 
-                games.Add(meta);
+                var installed = lib.Installed.TryGetValue(appId, out var path);
+                foreach (var gameId in gameIds)
+                {
+                    var meta = new GameMetadata
+                    {
+                        GameId = gameId,
+                        Source = new MetadataNameProperty("RecompLauncher"),
+                        Platforms = new HashSet<MetadataProperty> { new MetadataSpecProperty("pc_windows") },
+                        IsInstalled = installed,
+                        InstallDirectory = installed && !string.IsNullOrEmpty(path) ? path : null
+                    };
+
+                    if (existingGames.TryGetValue(gameId, out var existingName))
+                    {
+                        meta.Name = existingName;
+                    }
+                    else
+                    {
+                        if (catalog == null)
+                        {
+                            continue;
+                        }
+                        FillFromCatalog(meta, gameId, catalog.TryGetValue(gameId, out var entry) ? entry : null, Settings.ReleaseDateSource);
+                    }
+
+                    games.Add(meta);
+                }
             }
 
             return games;
@@ -127,7 +154,8 @@ namespace RecompLauncherLibrary
             var chosen = dateSource == ReleaseDateSource.FirstRelease ? entry.First
                        : dateSource == ReleaseDateSource.Original ? entry.OriginalReleased
                        : entry.Released;
-            var releaseDate = ParseDate(chosen) ?? ParseDate(entry.Released);
+            // Sub-games only have the original release date; apps always have "released".
+            var releaseDate = ParseDate(chosen) ?? ParseDate(entry.Released) ?? ParseDate(entry.OriginalReleased);
             if (releaseDate.HasValue)
             {
                 meta.ReleaseDate = new ReleaseDate(releaseDate.Value);
@@ -208,6 +236,7 @@ namespace RecompLauncherLibrary
         public override void OnLibraryUpdated(OnLibraryUpdatedEventArgs args)
         {
             DownloadMissingLogos();
+            SyncLauncherLinks(null);
 
             var saved = lastSavedIds;
             if (saved == null)
@@ -218,10 +247,10 @@ namespace RecompLauncherLibrary
             var savedSet = new HashSet<string>(saved, StringComparer.Ordinal);
 
             // Games that came back no longer need to be remembered as "keep".
-            var changed = Settings.IgnoredRemovals.RemoveAll(savedSet.Contains) > 0;
+            var changed = Settings.IgnoredRemovals.RemoveAll(id => savedSet.Contains(LibraryFile.BaseId(id))) > 0;
 
             var removed = PlayniteApi.Database.Games
-                .Where(g => g.PluginId == Id && !savedSet.Contains(g.GameId) && !Settings.IgnoredRemovals.Contains(g.GameId))
+                .Where(g => g.PluginId == Id && !savedSet.Contains(LibraryFile.BaseId(g.GameId)) && !Settings.IgnoredRemovals.Contains(g.GameId))
                 .ToList();
 
             if (removed.Count > 0)
@@ -296,6 +325,96 @@ namespace RecompLauncherLibrary
             }
         }
 
+        // ---------------------------------------------------------------- install state of sub-games
+
+        public override void OnGameInstalled(OnGameInstalledEventArgs args)
+        {
+            SyncSiblings(args.Game, true);
+        }
+
+        public override void OnGameUninstalled(OnGameUninstalledEventArgs args)
+        {
+            SyncSiblings(args.Game, false);
+        }
+
+        /// <summary>
+        /// Sub-games of one app (cogbox--gow1, cogbox--gow2, ...) are installed together: mirror the install state
+        /// of the game that was just installed or uninstalled to its siblings, then refresh their launcher links.
+        /// </summary>
+        private void SyncSiblings(Game game, bool installed)
+        {
+            try
+            {
+                if (game == null || game.PluginId != Id)
+                {
+                    return;
+                }
+
+                var app = LibraryFile.BaseId(game.GameId);
+                string path = null;
+                if (installed)
+                {
+                    path = !string.IsNullOrEmpty(game.InstallDirectory)
+                        ? game.InstallDirectory
+                        : LibraryFile.Read()?.GetInstallPath(game.GameId);
+                }
+
+                var siblings = PlayniteApi.Database.Games
+                    .Where(g => g.PluginId == Id && g.Id != game.Id && LibraryFile.BaseId(g.GameId) == app)
+                    .ToList();
+                foreach (var sibling in siblings)
+                {
+                    var directory = installed ? path : null;
+                    if (sibling.IsInstalled == installed && (!installed || sibling.InstallDirectory == directory))
+                    {
+                        continue;
+                    }
+                    sibling.IsInstalled = installed;
+                    sibling.InstallDirectory = directory;
+                    PlayniteApi.Database.Games.Update(sibling);
+                }
+
+                SyncLauncherLinks(app);
+            }
+            catch (Exception e)
+            {
+                logger.Error(e, "Failed to sync sub-game install state");
+            }
+        }
+
+        /// <summary>
+        /// Points each game's "Open in RecompLauncher" link at the id RecompLauncher uses: the id from the install
+        /// folder's recomplauncher.json while installed, the catalog id otherwise.
+        /// </summary>
+        private void SyncLauncherLinks(string appId)
+        {
+            try
+            {
+                var games = PlayniteApi.Database.Games
+                    .Where(g => g.PluginId == Id && (appId == null || LibraryFile.BaseId(g.GameId) == appId))
+                    .ToList();
+                foreach (var game in games)
+                {
+                    var index = game.Links == null ? -1 : game.Links.ToList().FindIndex(l => l.Name == "Open in RecompLauncher");
+                    if (index < 0)
+                    {
+                        continue;
+                    }
+
+                    var desired = "recomplauncher://game/" + LauncherManifest.ResolveLauncherId(game);
+                    if (game.Links[index].Url != desired)
+                    {
+                        game.Links[index] = new Link("Open in RecompLauncher", desired);
+                        PlayniteApi.Database.Games.Update(game);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                logger.Error(e, "Failed to update RecompLauncher links");
+            }
+        }
+
         // ---------------------------------------------------------------- actions
 
         public override IEnumerable<InstallController> GetInstallActions(GetInstallActionsArgs args)
@@ -318,7 +437,7 @@ namespace RecompLauncherLibrary
                 Name = "Play with RecompLauncher",
                 Type = AutomaticPlayActionType.File,
                 Path = Settings.LauncherExe,
-                Arguments = "--play " + args.Game.GameId,
+                Arguments = "--play " + LauncherManifest.ResolveLauncherId(args.Game),
                 WorkingDir = Settings.ResolvedLocation
             };
         }

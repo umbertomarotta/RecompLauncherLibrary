@@ -66,6 +66,31 @@ A game is added only if it is not already in Playnite. For new games the plugin 
 If the catalog cannot be downloaded, new games are skipped until the next library update. If a game is missing from
 the catalog, it is added with its id as the name and the website and RecompLauncher links.
 
+### Apps with sub-games (e.g. COGBox)
+
+Some catalog apps, such as `cogbox`, have a `games` list. For these:
+
+- Saved or installed ids with `--` (`cogbox--gow1`, `cogbox--gow2`) count as the single app `cogbox`.
+- When the app is saved or installed, the plugin adds one Playnite game per sub-game, with the full id (`cogbox--gow1`),
+  and never adds the app itself.
+- Metadata comes from the sub-game item (name, cover, hero, logo, `about`). The icon, GitHub page (`repo`) and `author`
+  (as additional developer) are taken from the parent app when the sub-game has none. Sub-games have no
+  `released`/`first`, so their release date is `about.released`.
+- Every sub-game of an installed app is marked installed, with the app's `path` as installation folder.
+- Install and uninstall use `recomplauncher://install/<app id>` / `uninstall/<app id>` (for example `cogbox`) and poll
+  the app's entry in `library.json`. Play runs `recomplauncher.exe --play <full id>` (for example `cogbox--gow1`).
+- If the app is removed from RecompLauncher, the removal prompt is shown for each of its sub-games.
+Some apps ship a `recomplauncher.json` in their install folder whose `games` ids differ from the catalog (for COGBox,
+catalog `gowj` is `judgment` there). While such a game is installed:
+
+- The sub-game is matched to the entry of that list with the same name (or the same position if the lists have the same
+  length), and Play runs `recomplauncher.exe --play cogbox--judgment`.
+- The "Open in RecompLauncher" link becomes `recomplauncher://game/cogbox--judgment`. After uninstalling it reverts to
+  `recomplauncher://game/cogbox--gowj`.
+- Installing or uninstalling one sub-game immediately marks all other sub-games of the app as installed or not
+  installed, with the same installation folder, and updates their links too.
+
+
 ### Removed games
 
 After each library update, games from this plugin that are no longer saved in RecompLauncher trigger a prompt asking

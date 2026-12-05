@@ -48,7 +48,7 @@ namespace RecompLauncherLibrary
             var id = Game.GameId;
             try
             {
-                LauncherUri.Open("recomplauncher://install/" + id);
+                LauncherUri.Open("recomplauncher://install/" + LibraryFile.BaseId(id));
             }
             catch (Exception e)
             {
@@ -63,7 +63,7 @@ namespace RecompLauncherLibrary
                 {
                     InvokeOnInstalled(new GameInstalledEventArgs(new GameInstallationData
                     {
-                        InstallDirectory = snap.Installed[id]
+                        InstallDirectory = snap.GetInstallPath(id)
                     }));
                 }
             });
@@ -91,7 +91,7 @@ namespace RecompLauncherLibrary
             var id = Game.GameId;
             try
             {
-                LauncherUri.Open("recomplauncher://uninstall/" + id);
+                LauncherUri.Open("recomplauncher://uninstall/" + LibraryFile.BaseId(id));
             }
             catch (Exception e)
             {

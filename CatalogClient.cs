@@ -33,6 +33,9 @@ namespace RecompLauncherLibrary
         public string Series { get; set; }
         public string Summary { get; set; }
         public double? Rating { get; set; }
+
+        /// <summary>Sub-games of an app such as "cogbox" (entries of its "games" list, with full ids like "cogbox--gow1").</summary>
+        public List<CatalogEntry> SubGames { get; } = new List<CatalogEntry>();
     }
 
     public static class CatalogClient
@@ -44,7 +47,11 @@ namespace RecompLauncherLibrary
         private static Dictionary<string, CatalogEntry> cache;
         private static DateTime cacheTime;
 
-        /// <summary>All catalog entries, cached for 10 minutes. Null if the catalog is unavailable.</summary>
+        /// <summary>
+        /// All catalog entries keyed by id, cached for 10 minutes. Sub-games are included under their full id
+        /// (for example "cogbox--gow1") besides being listed in their parent's SubGames.
+        /// Null if the catalog is unavailable.
+        /// </summary>
         public static Dictionary<string, CatalogEntry> GetAllCached()
         {
             lock (cacheLock)
@@ -53,13 +60,28 @@ namespace RecompLauncherLibrary
                 {
                     return cache;
                 }
-                var all = Fetch(null);
+                var all = Fetch();
                 if (all != null)
                 {
                     cache = all;
                     cacheTime = DateTime.UtcNow;
                 }
                 return all ?? cache;
+            }
+        }
+
+        /// <summary>Downloads the online catalog (bypassing the local copy) and caches it. Null if unavailable.</summary>
+        public static Dictionary<string, CatalogEntry> GetOnline()
+        {
+            lock (cacheLock)
+            {
+                var all = Download();
+                if (all != null)
+                {
+                    cache = all;
+                    cacheTime = DateTime.UtcNow;
+                }
+                return all;
             }
         }
 
@@ -71,28 +93,15 @@ namespace RecompLauncherLibrary
         }
 
         /// <summary>
-        /// Returns the entries of the catalog's "apps" section matching the given ids (all entries if ids is null).
-        /// RecompLauncher's local catalog copy is used first; the online catalog is downloaded only if the local
-        /// file is missing, unreadable, or does not contain every requested id.
-        /// Returns null if no catalog could be read.
+        /// Reads RecompLauncher's local catalog copy, and downloads the online catalog only if no local copy
+        /// can be read. Returns null if no catalog could be read.
         /// </summary>
-        public static Dictionary<string, CatalogEntry> Fetch(ICollection<string> ids)
+        private static Dictionary<string, CatalogEntry> Fetch()
         {
-            var local = ReadLocal(ids);
-            if (local != null && (ids == null || ids.All(local.ContainsKey)))
-            {
-                return local;
-            }
-
-            if (local != null)
-            {
-                logger.Info("Local RecompLauncher catalog is missing some games, downloading the online catalog.");
-            }
-            var remote = Download(ids);
-            return remote ?? local; // a partial local copy beats nothing
+            return ReadLocal() ?? Download();
         }
 
-        private static Dictionary<string, CatalogEntry> ReadLocal(ICollection<string> ids)
+        private static Dictionary<string, CatalogEntry> ReadLocal()
         {
             foreach (var path in LocalCachePaths().Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -106,12 +115,11 @@ namespace RecompLauncherLibrary
                     using (var sr = new StreamReader(fs))
                     using (var reader = new JsonTextReader(sr))
                     {
-                        var result = ReadApps(reader, ids);
-                        if (result.Count == 0 && ids == null)
+                        var result = ReadApps(reader);
+                        if (result.Count > 0)
                         {
-                            continue; // empty or malformed
+                            return result;
                         }
-                        return result;
                     }
                 }
                 catch (Exception e)
@@ -122,7 +130,7 @@ namespace RecompLauncherLibrary
             return null;
         }
 
-        private static Dictionary<string, CatalogEntry> Download(ICollection<string> ids)
+        private static Dictionary<string, CatalogEntry> Download()
         {
             try
             {
@@ -132,7 +140,7 @@ namespace RecompLauncherLibrary
                 using (var sr = new StreamReader(stream))
                 using (var reader = new JsonTextReader(sr))
                 {
-                    return ReadApps(reader, ids);
+                    return ReadApps(reader);
                 }
             }
             catch (Exception e)
@@ -142,8 +150,8 @@ namespace RecompLauncherLibrary
             }
         }
 
-        /// <summary>Streams the (large) catalog and collects the matching entries of the "apps" array.</summary>
-        private static Dictionary<string, CatalogEntry> ReadApps(JsonTextReader reader, ICollection<string> ids)
+        /// <summary>Streams the (large) catalog and collects the entries of the "apps" array, sub-games included.</summary>
+        private static Dictionary<string, CatalogEntry> ReadApps(JsonTextReader reader)
         {
             var result = new Dictionary<string, CatalogEntry>(StringComparer.Ordinal);
             while (reader.Read())
@@ -158,42 +166,64 @@ namespace RecompLauncherLibrary
                 {
                     var app = JObject.Load(reader);
                     var id = app.Value<string>("id");
-                    if (id == null || (ids != null && !ids.Contains(id)))
+                    if (id == null)
                     {
                         continue;
                     }
 
-                    var about = app["about"] as JObject;
-                    result[id] = new CatalogEntry
+                    var entry = ParseEntry(app, id);
+                    var subGames = app["games"] as JArray;
+                    if (subGames != null)
                     {
-                        Id = id,
-                        Game = app.Value<string>("game"),
-                        Name = app.Value<string>("name"),
-                        Released = app.Value<string>("released"),
-                        First = app.Value<string>("first"),
-                        OriginalReleased = about?.Value<string>("released"),
-                        Icon = app.Value<string>("icon"),
-                        Cover = app.Value<string>("cover"),
-                        Hero = app.Value<string>("hero"),
-                        Logo = app.Value<string>("logo"),
-                        Repo = app.Value<string>("repo"),
-                        Author = app.Value<string>("author"),
-                        Description = app.Value<string>("description"),
-                        IgdbUrl = about?.Value<string>("url"),
-                        Developer = about?.Value<string>("developer"),
-                        Publisher = about?.Value<string>("publisher"),
-                        Series = about?.Value<string>("series"),
-                        Summary = about?.Value<string>("summary"),
-                        Rating = about == null ? null : (double?)about["rating"]
-                    };
-                    if (ids != null && result.Count == ids.Count)
-                    {
-                        return result; // found everything, no need to read the rest
+                        foreach (var item in subGames.OfType<JObject>())
+                        {
+                            var subId = item.Value<string>("id");
+                            if (string.IsNullOrEmpty(subId))
+                            {
+                                continue;
+                            }
+                            // Metadata comes from the sub-game item, except icon, GitHub repo and author,
+                            // which are taken from the parent app.
+                            var sub = ParseEntry(item, id + LibraryFile.SubGameSeparator + subId);
+                            if (string.IsNullOrEmpty(sub.Icon)) sub.Icon = entry.Icon;
+                            if (string.IsNullOrEmpty(sub.Repo)) sub.Repo = entry.Repo;
+                            if (string.IsNullOrEmpty(sub.Author)) sub.Author = entry.Author;
+                            entry.SubGames.Add(sub);
+                            result[sub.Id] = sub;
+                        }
                     }
+                    result[id] = entry;
                 }
                 break;
             }
             return result;
+        }
+
+        private static CatalogEntry ParseEntry(JObject o, string id)
+        {
+            var about = o["about"] as JObject;
+            return new CatalogEntry
+            {
+                Id = id,
+                Game = o.Value<string>("game"),
+                Name = o.Value<string>("name"),
+                Released = o.Value<string>("released"),
+                First = o.Value<string>("first"),
+                OriginalReleased = about?.Value<string>("released"),
+                Icon = o.Value<string>("icon"),
+                Cover = o.Value<string>("cover"),
+                Hero = o.Value<string>("hero"),
+                Logo = o.Value<string>("logo"),
+                Repo = o.Value<string>("repo"),
+                Author = o.Value<string>("author"),
+                Description = o.Value<string>("description"),
+                IgdbUrl = about?.Value<string>("url"),
+                Developer = about?.Value<string>("developer"),
+                Publisher = about?.Value<string>("publisher"),
+                Series = about?.Value<string>("series"),
+                Summary = about?.Value<string>("summary"),
+                Rating = about == null ? null : (double?)about["rating"]
+            };
         }
     }
 }

@@ -11,18 +11,35 @@ namespace RecompLauncherLibrary
     /// <summary>Snapshot of the parts of RecompLauncher's library.json we care about.</summary>
     public class LibrarySnapshot
     {
-        /// <summary>Ids of saved games, in file order.</summary>
+        /// <summary>App ids of saved games, in file order ("cogbox--gow1" and "cogbox--gow2" are one "cogbox").</summary>
         public List<string> Saved { get; } = new List<string>();
 
-        /// <summary>Installed games: id -> install path.</summary>
+        /// <summary>Installed apps: app id -> install path.</summary>
         public Dictionary<string, string> Installed { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        public bool IsInstalled(string id) => Installed.ContainsKey(id);
+        /// <summary>Whether the app owning this game id is installed ("cogbox--gow1" looks at "cogbox").</summary>
+        public bool IsInstalled(string id) => Installed.ContainsKey(LibraryFile.BaseId(id));
+
+        /// <summary>Install path of the app owning this game id, or null.</summary>
+        public string GetInstallPath(string id) => Installed.TryGetValue(LibraryFile.BaseId(id), out var path) ? path : null;
     }
 
     public static class LibraryFile
     {
         private static readonly ILogger logger = LogManager.GetLogger();
+
+        public const string SubGameSeparator = "--";
+
+        /// <summary>The app id of a game id: "cogbox--gow1" and "cogbox" both give "cogbox".</summary>
+        public static string BaseId(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return id;
+            }
+            var index = id.IndexOf(SubGameSeparator, StringComparison.Ordinal);
+            return index > 0 ? id.Substring(0, index) : id;
+        }
 
         /// <summary>Set by the plugin: returns the RecompLauncher folder from the plugin settings.</summary>
         public static Func<string> LauncherDir { get; set; }
@@ -120,7 +137,7 @@ namespace RecompLauncherLibrary
                 foreach (var prop in installed.Properties())
                 {
                     var path = (prop.Value as JObject)?["path"]?.Value<string>();
-                    snap.Installed[prop.Name] = path ?? string.Empty;
+                    snap.Installed[BaseId(prop.Name)] = path ?? string.Empty;
                 }
             }
 
@@ -133,9 +150,10 @@ namespace RecompLauncherLibrary
             {
                 foreach (var prop in obj.Properties())
                 {
-                    if (!snap.Saved.Contains(prop.Name))
+                    var id = BaseId(prop.Name);
+                    if (!snap.Saved.Contains(id))
                     {
-                        snap.Saved.Add(prop.Name);
+                        snap.Saved.Add(id);
                     }
                 }
             }
@@ -143,7 +161,7 @@ namespace RecompLauncherLibrary
             {
                 foreach (var item in arr)
                 {
-                    var id = item.Type == JTokenType.String ? item.Value<string>() : null;
+                    var id = BaseId(item.Type == JTokenType.String ? item.Value<string>() : null);
                     if (!string.IsNullOrEmpty(id) && !snap.Saved.Contains(id))
                     {
                         snap.Saved.Add(id);

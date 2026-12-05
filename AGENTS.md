@@ -24,6 +24,7 @@ A Playnite 10 **library plugin** (`Type: GameLibrary` in `extension.yaml`) for R
 | `MetadataProvider.cs` | `LibraryMetadataProvider` ("Official Store" in Download Metadata) |
 | `Client.cs` | `LibraryClient`, the "3rd Party Clients" menu entry |
 | `LogoDownloader.cs` | Saves `Logo.png` into ExtraMetadata |
+| `LauncherManifest.cs` | Reads an install folder's `recomplauncher.json` and resolves launcher ids for sub-games |
 | `Settings.cs`, `SettingsView.xaml(.cs)` | Settings model, view model and page |
 
 ## Data formats
@@ -31,6 +32,14 @@ A Playnite 10 **library plugin** (`Type: GameLibrary` in `extension.yaml`) for R
 **`library.json`** (RecompLauncher): `installed` is an object keyed by game id, each value having `path`. Saved games are in `settings.ui.saved`, an object of `id -> timestamp`. The file is large (about 1.3 MB, mostly `seen_apps`) and may be rewritten by the launcher at any time, so always open it with `FileShare.ReadWrite | FileShare.Delete` and retry on `IOException`.
 
 **`pc-catalog.json`**: about 8 MB, so never load it with `WebFetch`, `Read` or a full string. Stream it as `CatalogClient` does. `apps` is an array; fields used: `id`, `name`, `game`, `released`, `first`, `description`, `icon`, `cover`, `hero`, `logo`, `repo`, and under `about`: `url`, `developer`, `publisher`, `series`, `rating`, `summary`, `released`. A small sample is in the conversation history as `pc-catalog-small.json` if it was kept; otherwise fetch the catalog with a streaming reader.
+
+## Sub-games
+
+Catalog apps may have a `games` list (e.g. `cogbox` with `gow1`, `gow2`, `gow3`, `gowj`). Their Playnite game ids are `<app>--<sub>` (`cogbox--gow1`). `LibraryFile.BaseId` maps any such id to the app id; `library.json` saved/installed entries are normalized to app ids when read, and `CatalogClient` exposes sub-games as entries keyed by their full id, with metadata from the sub-game item, except icon, repo and author, which fall back to the parent app's. Install/uninstall URIs use the app id; play and the website/RecompLauncher links use the full id. These id conventions for the URIs and `--play` were assumed, not confirmed against RecompLauncher.
+
+## Launcher ids in the install folder
+
+An installed app may contain `recomplauncher.json` whose `games` ids differ from the catalog's (`gowj` vs `judgment`). `LauncherManifest.ResolveLauncherId(game)` returns the id to hand to RecompLauncher (play arguments and the "Open in RecompLauncher" link), matching by name, then by list position. It is evaluated at play time and by `SyncLauncherLinks` (library update, install, uninstall). `OnGameInstalled`/`OnGameUninstalled` mirror the install state to sibling sub-games. The match rules (name, then position) are an assumption; the website link keeps the catalog id.
 
 ## Playnite API pitfalls (learned the hard way)
 
