@@ -57,7 +57,9 @@ A game is added only if it is not already in Playnite. For new games the plugin 
 | Icon / Cover / Background | `icon` / `cover` / `hero` |
 | Links | RecompLauncher website (`https://recomplauncher.com/game/<id>`), `recomplauncher://game/<id>`, GitHub page from `repo`, IGDB page from `about.url` |
 | Developers | `about.developer` plus `author` as an additional developer |
-| Publishers / Series | `about.publisher` / `about.series` |
+| Publishers | `about.publisher`, with "Inc." and "Ltd." removed |
+| Series | `about.series` |
+| Features | `features` |
 | Community score | `about.rating` |
 | Description | `description`, or `about.summary` if empty |
 | Platform | PC (Windows) |
@@ -75,7 +77,8 @@ Some catalog apps, such as `cogbox`, have a `games` list. For these:
   and never adds the app itself.
 - Metadata comes from the sub-game item (name, cover, hero, logo, `about`). The icon, GitHub page (`repo`) and `author`
   (as additional developer) are taken from the parent app when the sub-game has none. Sub-games have no
-  `released`/`first`, so their release date is `about.released`.
+  `released` or `first` of their own, so they use the parent app's: "Last update" gives the parent's `released`,
+  "First release" the parent's `first`, and "Original game" the sub-game's `about.released`.
 - Every sub-game of an installed app is marked installed, with the app's `path` as installation folder.
 - Install and uninstall use `recomplauncher://install/<app id>` / `uninstall/<app id>` (for example `cogbox`) and poll
   the app's entry in `library.json`. Play runs `recomplauncher.exe --play <full id>` (for example `cogbox--gow1`).

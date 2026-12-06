@@ -25,6 +25,7 @@ namespace RecompLauncherLibrary
         public string Repo { get; set; }
         public string Author { get; set; }
         public string Description { get; set; }
+        public List<string> Features { get; } = new List<string>();
 
         // From the "about" section
         public string IgdbUrl { get; set; }
@@ -183,11 +184,14 @@ namespace RecompLauncherLibrary
                                 continue;
                             }
                             // Metadata comes from the sub-game item, except icon, GitHub repo and author,
-                            // which are taken from the parent app.
+                            // which are taken from the parent app (as are features and the release dates).
                             var sub = ParseEntry(item, id + LibraryFile.SubGameSeparator + subId);
                             if (string.IsNullOrEmpty(sub.Icon)) sub.Icon = entry.Icon;
                             if (string.IsNullOrEmpty(sub.Repo)) sub.Repo = entry.Repo;
                             if (string.IsNullOrEmpty(sub.Author)) sub.Author = entry.Author;
+                            if (sub.Features.Count == 0) sub.Features.AddRange(entry.Features);
+                            if (string.IsNullOrEmpty(sub.First)) sub.First = entry.First;
+                            if (string.IsNullOrEmpty(sub.Released)) sub.Released = entry.Released;
                             entry.SubGames.Add(sub);
                             result[sub.Id] = sub;
                         }
@@ -202,7 +206,7 @@ namespace RecompLauncherLibrary
         private static CatalogEntry ParseEntry(JObject o, string id)
         {
             var about = o["about"] as JObject;
-            return new CatalogEntry
+            var entry = new CatalogEntry
             {
                 Id = id,
                 Game = o.Value<string>("game"),
@@ -224,6 +228,15 @@ namespace RecompLauncherLibrary
                 Summary = about?.Value<string>("summary"),
                 Rating = about == null ? null : (double?)about["rating"]
             };
+            var features = o["features"] as JArray;
+            if (features != null)
+            {
+                entry.Features.AddRange(features
+                    .Where(f => f.Type == JTokenType.String)
+                    .Select(f => f.Value<string>().Trim())
+                    .Where(f => f.Length > 0));
+            }
+            return entry;
         }
     }
 }

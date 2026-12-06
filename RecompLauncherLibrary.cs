@@ -154,8 +154,8 @@ namespace RecompLauncherLibrary
             var chosen = dateSource == ReleaseDateSource.FirstRelease ? entry.First
                        : dateSource == ReleaseDateSource.Original ? entry.OriginalReleased
                        : entry.Released;
-            // Sub-games only have the original release date; apps always have "released".
-            var releaseDate = ParseDate(chosen) ?? ParseDate(entry.Released) ?? ParseDate(entry.OriginalReleased);
+            // Sub-games have no "released" and use their parent's "first" instead; apps always have "released".
+            var releaseDate = ParseDate(chosen) ?? ParseDate(entry.Released) ?? ParseDate(entry.First) ?? ParseDate(entry.OriginalReleased);
             if (releaseDate.HasValue)
             {
                 meta.ReleaseDate = new ReleaseDate(releaseDate.Value);
@@ -188,8 +188,13 @@ namespace RecompLauncherLibrary
                 }
             }
             if (developers != null) meta.Developers = developers;
-            var publishers = ToProperties(entry.Publisher);
+            var publishers = ToProperties(CleanPublisher(entry.Publisher));
             if (publishers != null) meta.Publishers = publishers;
+            if (entry.Features.Count > 0)
+            {
+                meta.Features = new HashSet<MetadataProperty>(
+                    entry.Features.Distinct(StringComparer.OrdinalIgnoreCase).Select(f => (MetadataProperty)new MetadataNameProperty(f)));
+            }
             var series = ToProperties(entry.Series, false);
             if (series != null) meta.Series = series;
 
@@ -215,6 +220,17 @@ namespace RecompLauncherLibrary
                 return date.Date;
             }
             return null;
+        }
+
+        /// <summary>Drops "Inc." and "Ltd." from publisher names ("Foo Co., Ltd., Bar, Inc." gives "Foo Co., Bar").</summary>
+        private static string CleanPublisher(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return value;
+            }
+            return System.Text.RegularExpressions.Regex.Replace(
+                value, @"\s*,?\s*\b(?:Inc|Ltd)\b\.?", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
 
         private static HashSet<MetadataProperty> ToProperties(string value, bool split = true)

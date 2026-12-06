@@ -35,7 +35,7 @@ A Playnite 10 **library plugin** (`Type: GameLibrary` in `extension.yaml`) for R
 
 ## Sub-games
 
-Catalog apps may have a `games` list (e.g. `cogbox` with `gow1`, `gow2`, `gow3`, `gowj`). Their Playnite game ids are `<app>--<sub>` (`cogbox--gow1`). `LibraryFile.BaseId` maps any such id to the app id; `library.json` saved/installed entries are normalized to app ids when read, and `CatalogClient` exposes sub-games as entries keyed by their full id, with metadata from the sub-game item, except icon, repo and author, which fall back to the parent app's. Install/uninstall URIs use the app id; play and the website/RecompLauncher links use the full id. These id conventions for the URIs and `--play` were assumed, not confirmed against RecompLauncher.
+Catalog apps may have a `games` list (e.g. `cogbox` with `gow1`, `gow2`, `gow3`, `gowj`). Their Playnite game ids are `<app>--<sub>` (`cogbox--gow1`). `LibraryFile.BaseId` maps any such id to the app id; `library.json` saved/installed entries are normalized to app ids when read, and `CatalogClient` exposes sub-games as entries keyed by their full id, with metadata from the sub-game item, except icon, repo, author, features, `released` and `first` (release dates), which fall back to the parent app's. Install/uninstall URIs use the app id; play and the website/RecompLauncher links use the full id. These id conventions for the URIs and `--play` were assumed, not confirmed against RecompLauncher.
 
 ## Launcher ids in the install folder
 
