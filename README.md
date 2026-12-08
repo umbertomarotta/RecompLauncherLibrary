@@ -48,7 +48,7 @@ The plugin reads `%APPDATA%\com.recomplauncher.app\library.json`. For a portable
 - Games listed in `installed` are marked installed, with the install folder taken from their `path` field.
 - Games that are saved but not in `installed` are marked not installed.
 
-A game is added only if it is not already in Playnite. For new games the plugin reads the `apps` section of
+A game is added only if it is not already in Playnite. For new games the plugin reads the `apps` section (and the `apps` of every `apps_min` group, where apps for newer launcher versions such as `longshot` are listed) of
 `cache\pc-catalog.json` in the same data folder (RecompLauncher's own copy, checked in the portable `data` folder, then `%APPDATA%\com.recomplauncher.app`), falling back to
 `https://recomplauncher.com/pc-catalog.json` if the local file is missing, unreadable or lacks a requested game (streamed in both cases, because the file is large) and sets:
 

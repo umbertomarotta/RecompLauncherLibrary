@@ -183,50 +183,111 @@ namespace RecompLauncherLibrary
             }
         }
 
-        /// <summary>Streams the (large) catalog and collects the entries of the "apps" array, sub-games included.</summary>
+        /// <summary>
+        /// Streams the (large) catalog and collects the entries of the "apps" array, sub-games included, and of the
+        /// "apps_min" groups (<c>{ "apps": [...], "min": "&lt;launcher version&gt;" }</c>) that hold apps for newer
+        /// launcher versions, such as "longshot". An app listed in both is taken from "apps".
+        /// </summary>
         private static Dictionary<string, CatalogEntry> ReadApps(JsonTextReader reader)
         {
             var result = new Dictionary<string, CatalogEntry>(StringComparer.Ordinal);
             while (reader.Read())
             {
-                if (reader.TokenType != JsonToken.PropertyName || (string)reader.Value != "apps")
+                if (reader.TokenType != JsonToken.PropertyName)
                 {
                     continue;
                 }
 
-                reader.Read(); // StartArray
-                while (reader.Read() && reader.TokenType == JsonToken.StartObject)
+                var property = (string)reader.Value;
+                if (property == "apps")
                 {
-                    var app = JObject.Load(reader);
-                    var id = app.Value<string>("id");
-                    if (id == null)
+                    if (reader.Read() && reader.TokenType == JsonToken.StartArray)
                     {
-                        continue;
+                        ReadAppArray(reader, result, true);
                     }
-
-                    var entry = ParseEntry(app, id);
-                    var subGames = app["games"] as JArray;
-                    if (subGames != null)
+                }
+                else if (property == "apps_min")
+                {
+                    if (reader.Read() && reader.TokenType == JsonToken.StartArray)
                     {
-                        foreach (var item in subGames.OfType<JObject>())
+                        while (reader.Read() && reader.TokenType == JsonToken.StartObject)
                         {
-                            var subId = item.Value<string>("id");
-                            if (string.IsNullOrEmpty(subId))
-                            {
-                                continue;
-                            }
-                            // Sub-games may have little or no metadata: whatever they lack comes from the parent app.
-                            var sub = ParseEntry(item, id + LibraryFile.SubGameSeparator + subId);
-                            sub.FillMissingFrom(entry);
-                            entry.SubGames.Add(sub);
-                            result[sub.Id] = sub;
+                            ReadMinGroup(reader, result);
                         }
                     }
-                    result[id] = entry;
                 }
-                break;
+                else
+                {
+                    reader.Skip();
+                }
             }
             return result;
+        }
+
+        /// <summary>Reads one "apps_min" group, positioned on its StartObject, and collects the apps of its "apps" array.</summary>
+        private static void ReadMinGroup(JsonTextReader reader, Dictionary<string, CatalogEntry> result)
+        {
+            var depth = reader.Depth;
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonToken.EndObject && reader.Depth == depth)
+                {
+                    return;
+                }
+                if (reader.TokenType != JsonToken.PropertyName)
+                {
+                    continue;
+                }
+
+                if ((string)reader.Value == "apps")
+                {
+                    if (reader.Read() && reader.TokenType == JsonToken.StartArray)
+                    {
+                        ReadAppArray(reader, result, false);
+                    }
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reads app objects from an array, positioned on its StartArray. With <paramref name="overwrite"/> false,
+        /// apps whose id is already in <paramref name="result"/> are skipped.
+        /// </summary>
+        private static void ReadAppArray(JsonTextReader reader, Dictionary<string, CatalogEntry> result, bool overwrite)
+        {
+            while (reader.Read() && reader.TokenType == JsonToken.StartObject)
+            {
+                var app = JObject.Load(reader);
+                var id = app.Value<string>("id");
+                if (id == null || (!overwrite && result.ContainsKey(id)))
+                {
+                    continue;
+                }
+
+                var entry = ParseEntry(app, id);
+                var subGames = app["games"] as JArray;
+                if (subGames != null)
+                {
+                    foreach (var item in subGames.OfType<JObject>())
+                    {
+                        var subId = item.Value<string>("id");
+                        if (string.IsNullOrEmpty(subId))
+                        {
+                            continue;
+                        }
+                        // Sub-games may have little or no metadata: whatever they lack comes from the parent app.
+                        var sub = ParseEntry(item, id + LibraryFile.SubGameSeparator + subId);
+                        sub.FillMissingFrom(entry);
+                        entry.SubGames.Add(sub);
+                        result[sub.Id] = sub;
+                    }
+                }
+                result[id] = entry;
+            }
         }
 
         private static CatalogEntry ParseEntry(JObject o, string id)

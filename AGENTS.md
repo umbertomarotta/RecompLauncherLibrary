@@ -31,7 +31,7 @@ A Playnite 10 **library plugin** (`Type: GameLibrary` in `extension.yaml`) for R
 
 **`library.json`** (RecompLauncher): `installed` is an object keyed by game id, each value having `path`. Saved games are in `settings.ui.saved`, an object of `id -> timestamp`. The file is large (about 1.3 MB, mostly `seen_apps`) and may be rewritten by the launcher at any time, so always open it with `FileShare.ReadWrite | FileShare.Delete` and retry on `IOException`.
 
-**`pc-catalog.json`**: about 8 MB, so never load it with `WebFetch`, `Read` or a full string. Stream it as `CatalogClient` does. `apps` is an array; fields used: `id`, `name`, `game`, `released`, `first`, `description`, `icon`, `cover`, `grid` (optional), `hero`, `logo`, `repo`, `features`, `tags`, and under `about`: `url`, `developer`, `publisher`, `series`, `rating`, `summary`, `released`. A small sample is in the conversation history as `pc-catalog-small.json` if it was kept; otherwise fetch the catalog with a streaming reader.
+**`pc-catalog.json`**: about 8 MB, so never load it with `WebFetch`, `Read` or a full string. Stream it as `CatalogClient` does. `apps` is an array; `apps_min` is an array of groups `{ "apps": [...], "min": "<launcher version>" }` holding more apps (e.g. `longshot`), which `CatalogClient` reads as well (an id in both comes from `apps`); `min` is ignored. Fields used: `id`, `name`, `game`, `released`, `first`, `description`, `icon`, `cover`, `grid` (optional), `hero`, `logo`, `repo`, `features`, `tags`, and under `about`: `url`, `developer`, `publisher`, `series`, `rating`, `summary`, `released`. A small sample is in the conversation history as `pc-catalog-small.json` if it was kept; otherwise fetch the catalog with a streaming reader.
 
 ## Sub-games
 
