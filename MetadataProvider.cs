@@ -32,8 +32,8 @@ namespace RecompLauncherLibrary
                 return meta;
             }
 
-            RecompLauncherLibrary.FillFromCatalog(meta, game.GameId, entry, plugin.LauncherSettings.ReleaseDateSource);
-            logger.Info($"RecompLauncher metadata for {game.GameId}: cover={entry.Cover}, icon={entry.Icon}, hero={entry.Hero}");
+            RecompLauncherLibrary.FillFromCatalog(meta, game.GameId, entry, plugin.LauncherSettings);
+            logger.Info($"RecompLauncher metadata for {game.GameId}: cover={entry.Cover}, grid={entry.Grid}, icon={entry.Icon}, hero={entry.Hero}");
             return meta;
         }
     }

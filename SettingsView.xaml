@@ -18,5 +18,19 @@
         </ComboBox>
         <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.7"
                    Text="Applies to newly imported games and to Download Metadata. If the chosen date is missing, the last update date is used." />
+        <TextBlock Text="Preferred cover" Margin="0,20,0,5" />
+        <ComboBox SelectedIndex="{Binding Settings.PreferredCoverIndex}">
+            <ComboBoxItem Content="Cover (&quot;cover&quot;)" />
+            <ComboBoxItem Content="Grid (&quot;grid&quot;)" />
+        </ComboBox>
+        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.7"
+                   Text="Applies to newly imported games and to Download Metadata. If the chosen image is missing, the other one is used." />
+        <TextBlock Text="Features metadata origin" Margin="0,20,0,5" />
+        <ComboBox SelectedIndex="{Binding Settings.FeaturesSourceIndex}">
+            <ComboBoxItem Content="Features (&quot;features&quot;)" />
+            <ComboBoxItem Content="Tags (&quot;tags&quot;)" />
+        </ComboBox>
+        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Opacity="0.7"
+                   Text="Which catalog list becomes the Playnite features. Applies to newly imported games and to Download Metadata." />
     </StackPanel>
 </UserControl>

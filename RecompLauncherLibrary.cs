@@ -124,7 +124,7 @@ namespace RecompLauncherLibrary
                         {
                             continue;
                         }
-                        FillFromCatalog(meta, gameId, catalog.TryGetValue(gameId, out var entry) ? entry : null, Settings.ReleaseDateSource);
+                        FillFromCatalog(meta, gameId, catalog.TryGetValue(gameId, out var entry) ? entry : null, Settings);
                     }
 
                     games.Add(meta);
@@ -134,8 +134,9 @@ namespace RecompLauncherLibrary
             return games;
         }
 
-        internal static void FillFromCatalog(GameMetadata meta, string id, CatalogEntry entry, ReleaseDateSource dateSource)
+        internal static void FillFromCatalog(GameMetadata meta, string id, CatalogEntry entry, RecompLauncherLibrarySettings settings)
         {
+            var dateSource = settings.ReleaseDateSource;
             meta.Name = !string.IsNullOrWhiteSpace(entry?.Game) ? entry.Game
                       : !string.IsNullOrWhiteSpace(entry?.Name) ? entry.Name
                       : id;
@@ -190,10 +191,11 @@ namespace RecompLauncherLibrary
             if (developers != null) meta.Developers = developers;
             var publishers = ToProperties(CleanPublisher(entry.Publisher));
             if (publishers != null) meta.Publishers = publishers;
-            if (entry.Features.Count > 0)
+            var features = settings.FeaturesSource == FeaturesSource.Tags ? entry.Tags : entry.Features;
+            if (features.Count > 0)
             {
                 meta.Features = new HashSet<MetadataProperty>(
-                    entry.Features.Distinct(StringComparer.OrdinalIgnoreCase).Select(f => (MetadataProperty)new MetadataNameProperty(f)));
+                    features.Distinct(StringComparer.OrdinalIgnoreCase).Select(f => (MetadataProperty)new MetadataNameProperty(f)));
             }
             var series = ToProperties(entry.Series, false);
             if (series != null) meta.Series = series;
@@ -204,7 +206,11 @@ namespace RecompLauncherLibrary
             }
 
             if (!string.IsNullOrEmpty(entry.Icon)) meta.Icon = new MetadataFile(entry.Icon);
-            if (!string.IsNullOrEmpty(entry.Cover)) meta.CoverImage = new MetadataFile(entry.Cover);
+            // The preferred cover, or the other one when the game doesn't have it.
+            var cover = settings.PreferredCover == CoverSource.Grid
+                ? (!string.IsNullOrEmpty(entry.Grid) ? entry.Grid : entry.Cover)
+                : (!string.IsNullOrEmpty(entry.Cover) ? entry.Cover : entry.Grid);
+            if (!string.IsNullOrEmpty(cover)) meta.CoverImage = new MetadataFile(cover);
             if (!string.IsNullOrEmpty(entry.Hero)) meta.BackgroundImage = new MetadataFile(entry.Hero);
         }
 
@@ -251,7 +257,7 @@ namespace RecompLauncherLibrary
 
         public override void OnLibraryUpdated(OnLibraryUpdatedEventArgs args)
         {
-            DownloadMissingLogos();
+            DownloadMissingExtraMetadata();
             SyncLauncherLinks(null);
 
             var saved = lastSavedIds;
@@ -300,20 +306,22 @@ namespace RecompLauncherLibrary
             }
         }
 
-        // ---------------------------------------------------------------- logos
+        // ---------------------------------------------------------------- extra metadata (logo, covers)
 
-        /// <summary>Saves catalog logos as ExtraMetadata\games\&lt;id&gt;\Logo.png for games that don't have one yet.</summary>
-        private void DownloadMissingLogos()
+        /// <summary>
+        /// Saves ExtraMetadata\games\&lt;id&gt;\Logo.png (catalog "logo"), Vertical.png ("cover") and Cover.png ("grid")
+        /// for every game, overwriting existing files.
+        /// </summary>
+        private void DownloadMissingExtraMetadata()
         {
             try
             {
                 var baseDir = System.IO.Path.Combine(PlayniteApi.Paths.ConfigurationPath, "ExtraMetadata", "games");
-                var missing = PlayniteApi.Database.Games
+                var games = PlayniteApi.Database.Games
                     .Where(g => g.PluginId == Id)
                     .Select(g => new { g.GameId, Dir = System.IO.Path.Combine(baseDir, g.Id.ToString()) })
-                    .Where(g => !System.IO.File.Exists(System.IO.Path.Combine(g.Dir, "Logo.png")))
                     .ToList();
-                if (missing.Count == 0)
+                if (games.Count == 0)
                 {
                     return;
                 }
@@ -323,23 +331,44 @@ namespace RecompLauncherLibrary
                     var catalog = CatalogClient.GetAllCached();
                     if (catalog == null)
                     {
-                        logger.Warn("Catalog unavailable, logos will be downloaded on the next update.");
+                        logger.Warn("Catalog unavailable, logos and covers will be downloaded on the next update.");
                         return;
                     }
-                    foreach (var game in missing)
+                    foreach (var game in games)
                     {
-                        if (catalog.TryGetValue(game.GameId, out var entry) && !string.IsNullOrEmpty(entry.Logo))
+                        if (!catalog.TryGetValue(game.GameId, out var entry))
                         {
-                            LogoDownloader.Download(entry.Logo, game.Dir);
+                            continue;
+                        }
+                        foreach (var file in ExtraFiles)
+                        {
+                            var url = file.GetUrl(entry);
+                            if (!string.IsNullOrEmpty(url))
+                            {
+                                ExtraMetadataDownloader.Download(url, game.Dir, file.FileName);
+                            }
                         }
                     }
                 });
             }
             catch (Exception e)
             {
-                logger.Error(e, "Failed to schedule logo downloads");
+                logger.Error(e, "Failed to schedule logo and cover downloads");
             }
         }
+
+        private class ExtraFile
+        {
+            public string FileName;
+            public Func<CatalogEntry, string> GetUrl;
+        }
+
+        private static readonly List<ExtraFile> ExtraFiles = new List<ExtraFile>
+        {
+            new ExtraFile { FileName = "Logo.png", GetUrl = e => e.Logo },
+            new ExtraFile { FileName = "Vertical.png", GetUrl = e => e.Cover },
+            new ExtraFile { FileName = "Cover.png", GetUrl = e => e.Grid }
+        };
 
         // ---------------------------------------------------------------- install state of sub-games
 

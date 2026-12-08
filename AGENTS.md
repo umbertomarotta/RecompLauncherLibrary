@@ -23,7 +23,7 @@ A Playnite 10 **library plugin** (`Type: GameLibrary` in `extension.yaml`) for R
 | `CatalogClient.cs` | Streams the catalog (local `%APPDATA%\com.recomplauncher.app\cache\pc-catalog.json` first, then `https://recomplauncher.com/pc-catalog.json`), caches it in memory for 10 minutes |
 | `MetadataProvider.cs` | `LibraryMetadataProvider` ("Official Store" in Download Metadata) |
 | `Client.cs` | `LibraryClient`, the "3rd Party Clients" menu entry |
-| `LogoDownloader.cs` | Saves `Logo.png` into ExtraMetadata |
+| `ExtraMetadataDownloader.cs` | Saves an image (`Logo.png`, `Vertical.png`, `Cover.png`) into ExtraMetadata |
 | `LauncherManifest.cs` | Reads an install folder's `recomplauncher.json` and resolves launcher ids for sub-games |
 | `Settings.cs`, `SettingsView.xaml(.cs)` | Settings model, view model and page |
 
@@ -31,11 +31,11 @@ A Playnite 10 **library plugin** (`Type: GameLibrary` in `extension.yaml`) for R
 
 **`library.json`** (RecompLauncher): `installed` is an object keyed by game id, each value having `path`. Saved games are in `settings.ui.saved`, an object of `id -> timestamp`. The file is large (about 1.3 MB, mostly `seen_apps`) and may be rewritten by the launcher at any time, so always open it with `FileShare.ReadWrite | FileShare.Delete` and retry on `IOException`.
 
-**`pc-catalog.json`**: about 8 MB, so never load it with `WebFetch`, `Read` or a full string. Stream it as `CatalogClient` does. `apps` is an array; fields used: `id`, `name`, `game`, `released`, `first`, `description`, `icon`, `cover`, `hero`, `logo`, `repo`, and under `about`: `url`, `developer`, `publisher`, `series`, `rating`, `summary`, `released`. A small sample is in the conversation history as `pc-catalog-small.json` if it was kept; otherwise fetch the catalog with a streaming reader.
+**`pc-catalog.json`**: about 8 MB, so never load it with `WebFetch`, `Read` or a full string. Stream it as `CatalogClient` does. `apps` is an array; fields used: `id`, `name`, `game`, `released`, `first`, `description`, `icon`, `cover`, `grid` (optional), `hero`, `logo`, `repo`, `features`, `tags`, and under `about`: `url`, `developer`, `publisher`, `series`, `rating`, `summary`, `released`. A small sample is in the conversation history as `pc-catalog-small.json` if it was kept; otherwise fetch the catalog with a streaming reader.
 
 ## Sub-games
 
-Catalog apps may have a `games` list (e.g. `cogbox` with `gow1`, `gow2`, `gow3`, `gowj`). Their Playnite game ids are `<app>--<sub>` (`cogbox--gow1`). `LibraryFile.BaseId` maps any such id to the app id; `library.json` saved/installed entries are normalized to app ids when read, and `CatalogClient` exposes sub-games as entries keyed by their full id, with metadata from the sub-game item, except icon, repo, author, features, `released` and `first` (release dates), which fall back to the parent app's. Install/uninstall URIs use the app id; play and the website/RecompLauncher links use the full id. These id conventions for the URIs and `--play` were assumed, not confirmed against RecompLauncher.
+Catalog apps may have a `games` list (e.g. `cogbox` with `gow1`, `gow2`, `gow3`, `gowj`). Their Playnite game ids are `<app>--<sub>` (`cogbox--gow1`). `LibraryFile.BaseId` maps any such id to the app id; `library.json` saved/installed entries are normalized to app ids when read, and `CatalogClient` exposes sub-games as entries keyed by their full id, with metadata from the sub-game item; every field it lacks (all but id, `game` and `name`) falls back to the parent app's (`CatalogEntry.FillMissingFrom`). Sub-games may have nothing but an id and a name. Install/uninstall URIs use the app id; play and the website/RecompLauncher links use the full id. These id conventions for the URIs and `--play` were assumed, not confirmed against RecompLauncher.
 
 ## Launcher ids in the install folder
 
@@ -56,7 +56,7 @@ An installed app may contain `recomplauncher.json` whose `games` ids differ from
 
 - `GetGames` must never prompt, and must never remove games. Removal happens only in `OnLibraryUpdated`, per game, after asking the user, and only when `library.json` was read successfully.
 - If the catalog cannot be fetched, skip new games rather than importing them with empty metadata.
-- Do not overwrite an existing `Logo.png`.
+- ExtraMetadata files (`Logo.png`, `Vertical.png`, `Cover.png`) are re-downloaded and overwritten on every library update. `Vertical.png` is the catalog `cover` and `Cover.png` the catalog `grid`; the Playnite cover imported by `FillFromCatalog` follows the `PreferredCover` setting, and features follow `FeaturesSource`.
 - Keep network access on background threads or in `GetGames`/`GetMetadata`, which Playnite already calls off the UI thread. UI work goes through `PlayniteApi.MainView.UIDispatcher`.
 - Log with `LogManager.GetLogger()` and handle every exception from I/O and network calls; a plugin crash can take Playnite down.
 - Metadata fields set by the plugin are listed in the README table; keep that table in sync when changing `FillFromCatalog`.

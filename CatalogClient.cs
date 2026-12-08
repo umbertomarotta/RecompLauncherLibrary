@@ -20,12 +20,15 @@ namespace RecompLauncherLibrary
         public string OriginalReleased { get; set; }
         public string Icon { get; set; }
         public string Cover { get; set; }
+        /// <summary>Catalog "grid" cover (not every game has one).</summary>
+        public string Grid { get; set; }
         public string Hero { get; set; }
         public string Logo { get; set; }
         public string Repo { get; set; }
         public string Author { get; set; }
         public string Description { get; set; }
         public List<string> Features { get; } = new List<string>();
+        public List<string> Tags { get; } = new List<string>();
 
         // From the "about" section
         public string IgdbUrl { get; set; }
@@ -37,6 +40,35 @@ namespace RecompLauncherLibrary
 
         /// <summary>Sub-games of an app such as "cogbox" (entries of its "games" list, with full ids like "cogbox--gow1").</summary>
         public List<CatalogEntry> SubGames { get; } = new List<CatalogEntry>();
+
+        /// <summary>
+        /// Fills every metadata field this entry lacks from its parent app. Only the identity fields
+        /// (Id, Game, Name) are left alone, so a sub-game keeps its own name.
+        /// </summary>
+        internal void FillMissingFrom(CatalogEntry parent)
+        {
+            Released = Or(Released, parent.Released);
+            First = Or(First, parent.First);
+            OriginalReleased = Or(OriginalReleased, parent.OriginalReleased);
+            Icon = Or(Icon, parent.Icon);
+            Cover = Or(Cover, parent.Cover);
+            Grid = Or(Grid, parent.Grid);
+            Hero = Or(Hero, parent.Hero);
+            Logo = Or(Logo, parent.Logo);
+            Repo = Or(Repo, parent.Repo);
+            Author = Or(Author, parent.Author);
+            Description = Or(Description, parent.Description);
+            IgdbUrl = Or(IgdbUrl, parent.IgdbUrl);
+            Developer = Or(Developer, parent.Developer);
+            Publisher = Or(Publisher, parent.Publisher);
+            Series = Or(Series, parent.Series);
+            Summary = Or(Summary, parent.Summary);
+            Rating = Rating ?? parent.Rating;
+            if (Features.Count == 0) Features.AddRange(parent.Features);
+            if (Tags.Count == 0) Tags.AddRange(parent.Tags);
+        }
+
+        private static string Or(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value;
     }
 
     public static class CatalogClient
@@ -183,15 +215,9 @@ namespace RecompLauncherLibrary
                             {
                                 continue;
                             }
-                            // Metadata comes from the sub-game item, except icon, GitHub repo and author,
-                            // which are taken from the parent app (as are features and the release dates).
+                            // Sub-games may have little or no metadata: whatever they lack comes from the parent app.
                             var sub = ParseEntry(item, id + LibraryFile.SubGameSeparator + subId);
-                            if (string.IsNullOrEmpty(sub.Icon)) sub.Icon = entry.Icon;
-                            if (string.IsNullOrEmpty(sub.Repo)) sub.Repo = entry.Repo;
-                            if (string.IsNullOrEmpty(sub.Author)) sub.Author = entry.Author;
-                            if (sub.Features.Count == 0) sub.Features.AddRange(entry.Features);
-                            if (string.IsNullOrEmpty(sub.First)) sub.First = entry.First;
-                            if (string.IsNullOrEmpty(sub.Released)) sub.Released = entry.Released;
+                            sub.FillMissingFrom(entry);
                             entry.SubGames.Add(sub);
                             result[sub.Id] = sub;
                         }
@@ -216,6 +242,7 @@ namespace RecompLauncherLibrary
                 OriginalReleased = about?.Value<string>("released"),
                 Icon = o.Value<string>("icon"),
                 Cover = o.Value<string>("cover"),
+                Grid = o.Value<string>("grid"),
                 Hero = o.Value<string>("hero"),
                 Logo = o.Value<string>("logo"),
                 Repo = o.Value<string>("repo"),
@@ -228,15 +255,21 @@ namespace RecompLauncherLibrary
                 Summary = about?.Value<string>("summary"),
                 Rating = about == null ? null : (double?)about["rating"]
             };
-            var features = o["features"] as JArray;
-            if (features != null)
-            {
-                entry.Features.AddRange(features
-                    .Where(f => f.Type == JTokenType.String)
-                    .Select(f => f.Value<string>().Trim())
-                    .Where(f => f.Length > 0));
-            }
+            ReadStrings(o["features"] as JArray, entry.Features);
+            ReadStrings(o["tags"] as JArray, entry.Tags);
             return entry;
+        }
+
+        private static void ReadStrings(JArray array, List<string> target)
+        {
+            if (array == null)
+            {
+                return;
+            }
+            target.AddRange(array
+                .Where(f => f.Type == JTokenType.String)
+                .Select(f => f.Value<string>().Trim())
+                .Where(f => f.Length > 0));
         }
     }
 }

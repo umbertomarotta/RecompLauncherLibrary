@@ -17,6 +17,22 @@ namespace RecompLauncherLibrary
         Original = 2
     }
 
+    public enum CoverSource
+    {
+        /// <summary>Catalog "cover" (vertical cover art), falling back to "grid".</summary>
+        Cover = 0,
+        /// <summary>Catalog "grid", falling back to "cover" when the game has none.</summary>
+        Grid = 1
+    }
+
+    public enum FeaturesSource
+    {
+        /// <summary>Catalog "features".</summary>
+        Features = 0,
+        /// <summary>Catalog "tags".</summary>
+        Tags = 1
+    }
+
     public class RecompLauncherLibrarySettings : ObservableObject
     {
         public const string DefaultLocation = @"%LOCALAPPDATA%\RecompLauncher\";
@@ -44,6 +60,40 @@ namespace RecompLauncherLibrary
         {
             get => (int)ReleaseDateSource;
             set { ReleaseDateSource = (ReleaseDateSource)value; }
+        }
+
+        private CoverSource preferredCover = CoverSource.Cover;
+
+        /// <summary>Which catalog image is imported as the Playnite cover.</summary>
+        public CoverSource PreferredCover
+        {
+            get => preferredCover;
+            set { preferredCover = value; OnPropertyChanged(); OnPropertyChanged(nameof(PreferredCoverIndex)); }
+        }
+
+        /// <summary>Index used by the settings combo box.</summary>
+        [DontSerialize]
+        public int PreferredCoverIndex
+        {
+            get => (int)PreferredCover;
+            set { PreferredCover = (CoverSource)value; }
+        }
+
+        private FeaturesSource featuresSource = FeaturesSource.Features;
+
+        /// <summary>Which catalog list is imported as Playnite features.</summary>
+        public FeaturesSource FeaturesSource
+        {
+            get => featuresSource;
+            set { featuresSource = value; OnPropertyChanged(); OnPropertyChanged(nameof(FeaturesSourceIndex)); }
+        }
+
+        /// <summary>Index used by the settings combo box.</summary>
+        [DontSerialize]
+        public int FeaturesSourceIndex
+        {
+            get => (int)FeaturesSource;
+            set { FeaturesSource = (FeaturesSource)value; }
         }
 
         /// <summary>Games the user chose to keep in Playnite although they were removed from RecompLauncher.</summary>

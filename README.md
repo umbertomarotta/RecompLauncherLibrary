@@ -11,7 +11,7 @@ A [Playnite](https://playnite.link) library plugin that imports the games saved 
 - Install, uninstall and play actions that drive RecompLauncher.
 - Adds RecompLauncher to Playnite's **3rd Party Clients** menu (started with `--bigpicture` when Playnite is in fullscreen mode).
 - Provides an "Official Store" source for Playnite's **Download Metadata**.
-- Downloads each game's logo into Playnite's ExtraMetadata folder.
+- Downloads each game's logo and cover images into Playnite's ExtraMetadata folder.
 
 ## Requirements
 
@@ -34,6 +34,8 @@ If Playnite refuses to load the plugin because of an SDK version mismatch, lower
 | --- | --- |
 | RecompLauncher location | Folder containing `recomplauncher.exe`. Environment variables are supported. Default: `%LOCALAPPDATA%\RecompLauncher\` |
 | Release date metadata origin | Which date becomes the release date: last update (`released`), first release (`first`) or the original game (`about.released`, from IGDB). Falls back to `released` if the chosen date is missing. |
+| Preferred cover | Which catalog image becomes the cover: `cover` (default) or `grid`. The other one is used when the preferred one is missing. |
+| Features metadata origin | Which catalog list becomes Playnite's features: `features` (default) or `tags`. |
 
 ## How it works
 
@@ -54,12 +56,12 @@ A game is added only if it is not already in Playnite. For new games the plugin 
 | --- | --- |
 | Name | `game` (falls back to `name`, then the id) |
 | Release date | `released`, `first` or `about.released`, per the setting |
-| Icon / Cover / Background | `icon` / `cover` / `hero` |
+| Icon / Cover / Background | `icon` / `cover` or `grid` (per the setting) / `hero` |
 | Links | RecompLauncher website (`https://recomplauncher.com/game/<id>`), `recomplauncher://game/<id>`, GitHub page from `repo`, IGDB page from `about.url` |
 | Developers | `about.developer` plus `author` as an additional developer |
 | Publishers | `about.publisher`, with "Inc." and "Ltd." removed |
 | Series | `about.series` |
-| Features | `features` |
+| Features | `features` or `tags`, per the setting |
 | Community score | `about.rating` |
 | Description | `description`, or `about.summary` if empty |
 | Platform | PC (Windows) |
@@ -75,10 +77,9 @@ Some catalog apps, such as `cogbox`, have a `games` list. For these:
 - Saved or installed ids with `--` (`cogbox--gow1`, `cogbox--gow2`) count as the single app `cogbox`.
 - When the app is saved or installed, the plugin adds one Playnite game per sub-game, with the full id (`cogbox--gow1`),
   and never adds the app itself.
-- Metadata comes from the sub-game item (name, cover, hero, logo, `about`). The icon, GitHub page (`repo`) and `author`
-  (as additional developer) are taken from the parent app when the sub-game has none. Sub-games have no
-  `released` or `first` of their own, so they use the parent app's: "Last update" gives the parent's `released`,
-  "First release" the parent's `first`, and "Original game" the sub-game's `about.released`.
+- The name comes from the sub-game item. Every other metadata field (covers, hero, logo, icon, description, `about`,
+  `features`, `tags`, `repo`, `author`, release dates) is taken from the sub-game item when it has it, and from the
+  parent app when it does not. Sub-games often have only an id and a name, so they then show the parent's metadata.
 - Every sub-game of an installed app is marked installed, with the app's `path` as installation folder.
 - Install and uninstall use `recomplauncher://install/<app id>` / `uninstall/<app id>` (for example `cogbox`) and poll
   the app's entry in `library.json`. Play runs `recomplauncher.exe --play <full id>` (for example `cogbox--gow1`).
@@ -115,8 +116,10 @@ In Playnite's fullscreen mode, install and uninstall append `?mode=bigpicture` t
 - **Download Metadata:** RecompLauncher appears as "Official Store" and returns the same catalog data as the import.
   Playnite's field priorities decide whether it wins over other sources such as IGDB or SteamGridDB, so reorder
   them in Playnite's metadata settings if needed.
-- **Logos:** after each library update, games without a logo get their catalog `logo` saved as
-  `ExtraMetadata\games\<database id>\Logo.png` under Playnite's configuration folder. Existing logos are never overwritten.
+- **Logos and covers:** after each library update, every game gets these files saved under
+  `ExtraMetadata\games\<database id>\` in Playnite's configuration folder: `Logo.png` (catalog `logo`),
+  `Vertical.png` (`cover`) and `Cover.png` (`grid`). Existing files are overwritten on each update. The images are saved as
+  downloaded, whatever their original format.
 
 ## Limitations
 

@@ -6,13 +6,13 @@ using Playnite.SDK;
 
 namespace RecompLauncherLibrary
 {
-    public static class LogoDownloader
+    public static class ExtraMetadataDownloader
     {
         private static readonly ILogger logger = LogManager.GetLogger();
         private static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
 
-        /// <summary>Downloads the logo to &lt;directory&gt;\Logo.png, creating the folder if needed.</summary>
-        public static void Download(string url, string directory)
+        /// <summary>Downloads an image to &lt;directory&gt;\&lt;fileName&gt;, creating the folder if needed.</summary>
+        public static void Download(string url, string directory, string fileName)
         {
             try
             {
@@ -24,7 +24,7 @@ namespace RecompLauncherLibrary
                 }
 
                 Directory.CreateDirectory(directory);
-                var target = Path.Combine(directory, "Logo.png");
+                var target = Path.Combine(directory, fileName);
                 var temp = target + ".tmp";
                 File.WriteAllBytes(temp, bytes);
                 if (File.Exists(target))
@@ -32,11 +32,11 @@ namespace RecompLauncherLibrary
                     File.Delete(target);
                 }
                 File.Move(temp, target);
-                logger.Info("Saved RecompLauncher logo: " + target);
+                logger.Info("Saved RecompLauncher image: " + target);
             }
             catch (Exception e)
             {
-                logger.Error(e, "Failed to download logo " + url);
+                logger.Error(e, "Failed to download " + fileName + " from " + url);
             }
         }
     }
