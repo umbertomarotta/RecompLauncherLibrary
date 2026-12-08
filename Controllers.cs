@@ -16,6 +16,24 @@ namespace RecompLauncherLibrary
             Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
         }
 
+        /// <summary>
+        /// Opens a RecompLauncher URI. In Playnite's fullscreen mode "?mode=bigpicture" is appended so RecompLauncher
+        /// opens in big screen mode. Returns false if the URI could not be opened.
+        /// </summary>
+        public static bool OpenForMode(RecompLauncherLibrary plugin, string uri)
+        {
+            try
+            {
+                Open(plugin.IsFullscreen ? uri + "?mode=bigpicture" : uri);
+                return true;
+            }
+            catch (Exception e)
+            {
+                LogManager.GetLogger().Error(e, "Failed to open RecompLauncher URI " + uri);
+                return false;
+            }
+        }
+
         /// <summary>Polls library.json every 2 seconds until the predicate holds. Returns the matching snapshot, or null if cancelled.</summary>
         public static async Task<LibrarySnapshot> WaitFor(Func<LibrarySnapshot, bool> predicate, CancellationToken token)
         {
@@ -35,29 +53,26 @@ namespace RecompLauncherLibrary
 
     public class RecompInstallController : InstallController
     {
-        private static readonly ILogger logger = LogManager.GetLogger();
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
 
-        public RecompInstallController(Game game) : base(game)
+        private readonly RecompLauncherLibrary plugin;
+
+        public RecompInstallController(Game game, RecompLauncherLibrary plugin) : base(game)
         {
+            this.plugin = plugin;
             Name = "Install with RecompLauncher";
         }
 
         public override void Install(InstallActionArgs args)
         {
             var id = Game.GameId;
-            try
-            {
-                LauncherUri.Open("recomplauncher://install/" + LibraryFile.BaseId(id));
-            }
-            catch (Exception e)
-            {
-                logger.Error(e, "Failed to open RecompLauncher install URI");
-                return;
-            }
-
             Task.Run(async () =>
             {
+                if (!LauncherUri.OpenForMode(plugin, "recomplauncher://install/" + LibraryFile.BaseId(id)))
+                {
+                    return;
+                }
+
                 var snap = await LauncherUri.WaitFor(s => s.IsInstalled(id), cts.Token).ConfigureAwait(false);
                 if (snap != null)
                 {
@@ -78,29 +93,26 @@ namespace RecompLauncherLibrary
 
     public class RecompUninstallController : UninstallController
     {
-        private static readonly ILogger logger = LogManager.GetLogger();
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
 
-        public RecompUninstallController(Game game) : base(game)
+        private readonly RecompLauncherLibrary plugin;
+
+        public RecompUninstallController(Game game, RecompLauncherLibrary plugin) : base(game)
         {
+            this.plugin = plugin;
             Name = "Uninstall with RecompLauncher";
         }
 
         public override void Uninstall(UninstallActionArgs args)
         {
             var id = Game.GameId;
-            try
-            {
-                LauncherUri.Open("recomplauncher://uninstall/" + LibraryFile.BaseId(id));
-            }
-            catch (Exception e)
-            {
-                logger.Error(e, "Failed to open RecompLauncher uninstall URI");
-                return;
-            }
-
             Task.Run(async () =>
             {
+                if (!LauncherUri.OpenForMode(plugin, "recomplauncher://uninstall/" + LibraryFile.BaseId(id)))
+                {
+                    return;
+                }
+
                 var snap = await LauncherUri.WaitFor(s => !s.IsInstalled(id), cts.Token).ConfigureAwait(false);
                 if (snap != null)
                 {

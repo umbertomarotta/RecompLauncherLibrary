@@ -431,18 +431,44 @@ namespace RecompLauncherLibrary
             }
         }
 
+        // ---------------------------------------------------------------- launching RecompLauncher
+
+        /// <summary>True when Playnite runs in fullscreen mode (controller / TV use).</summary>
+        internal bool IsFullscreen => PlayniteApi.ApplicationInfo.Mode == ApplicationMode.Fullscreen;
+
+        /// <summary>Starts recomplauncher.exe from its folder, optionally in big screen mode (--bigpicture).</summary>
+        internal bool StartLauncher(bool bigPicture)
+        {
+            var settings = LauncherSettings;
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(settings.LauncherExe)
+                {
+                    Arguments = bigPicture ? "--bigpicture" : string.Empty,
+                    WorkingDirectory = settings.ResolvedLocation,
+                    UseShellExecute = false
+                });
+                return true;
+            }
+            catch (Exception e)
+            {
+                logger.Error(e, "Failed to start RecompLauncher");
+                return false;
+            }
+        }
+
         // ---------------------------------------------------------------- actions
 
         public override IEnumerable<InstallController> GetInstallActions(GetInstallActionsArgs args)
         {
             if (args.Game.PluginId != Id) yield break;
-            yield return new RecompInstallController(args.Game);
+            yield return new RecompInstallController(args.Game, this);
         }
 
         public override IEnumerable<UninstallController> GetUninstallActions(GetUninstallActionsArgs args)
         {
             if (args.Game.PluginId != Id) yield break;
-            yield return new RecompUninstallController(args.Game);
+            yield return new RecompUninstallController(args.Game, this);
         }
 
         public override IEnumerable<PlayController> GetPlayActions(GetPlayActionsArgs args)

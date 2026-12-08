@@ -9,7 +9,7 @@ A [Playnite](https://playnite.link) library plugin that imports the games saved 
 - Marks games as installed or not installed, and sets the installation folder, from RecompLauncher's `library.json`.
 - Asks before removing a game from Playnite when it is removed from RecompLauncher.
 - Install, uninstall and play actions that drive RecompLauncher.
-- Adds RecompLauncher to Playnite's **3rd Party Clients** menu.
+- Adds RecompLauncher to Playnite's **3rd Party Clients** menu (started with `--bigpicture` when Playnite is in fullscreen mode).
 - Provides an "Official Store" source for Playnite's **Download Metadata**.
 - Downloads each game's logo into Playnite's ExtraMetadata folder.
 
@@ -101,6 +101,8 @@ whether to remove them from Playnite. Answering No remembers the choice so you a
 prompted when `library.json` is missing or unreadable.
 
 ### Actions
+
+In Playnite's fullscreen mode, install and uninstall append `?mode=bigpicture` to the URI (for example `recomplauncher://install/2ship2harkinian?mode=bigpicture`) so RecompLauncher opens in big screen mode.
 
 | Action | Behavior |
 | --- | --- |
