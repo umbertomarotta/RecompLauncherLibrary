@@ -134,12 +134,54 @@ namespace RecompLauncherLibrary
             return games;
         }
 
+        /// <summary>
+        /// Builds the Playnite name from the catalog "game" (original game) and "name" (recomp project) fields.
+        /// A sub-game without its own "game" (e.g. cogbox's "Gears of War 2") uses its "name" as the game and
+        /// the parent app's "name" (e.g. "COGBox") as the project; since the project name alone would be the same
+        /// for every sub-game, the "name" format falls back to "name" ("game") for them. When one field is missing
+        /// the other is used alone, and when both are identical the value is not repeated in parentheses.
+        /// Falls back to the id when both are missing.
+        /// </summary>
+        internal static string BuildName(string id, CatalogEntry entry, GameNameFormat format)
+        {
+            var game = entry?.Game?.Trim();
+            var name = entry?.Name?.Trim();
+            if (entry != null && !string.IsNullOrEmpty(entry.ParentName) && string.IsNullOrEmpty(game))
+            {
+                game = name;
+                name = entry.ParentName.Trim();
+                if (format == GameNameFormat.Name) format = GameNameFormat.NameThenGame;
+            }
+            if (format == GameNameFormat.GameThenOrigin)
+            {
+                // Same game title as the "game" format ("name" when there is no "game"), then the expanded origin.
+                var title = !string.IsNullOrEmpty(game) ? game : name;
+                if (string.IsNullOrEmpty(title)) return id;
+                var origin = entry?.OriginName?.Trim();
+                return string.IsNullOrEmpty(origin) ? title : $"{title} ({origin})";
+            }
+
+            var hasGame = !string.IsNullOrEmpty(game);
+            var hasName = !string.IsNullOrEmpty(name);
+
+            if (!hasGame && !hasName) return id;
+            if (!hasName) return game;
+            if (!hasGame) return name;
+            if (string.Equals(game, name, StringComparison.OrdinalIgnoreCase)) return game;
+
+            switch (format)
+            {
+                case GameNameFormat.Name: return name;
+                case GameNameFormat.NameThenGame: return $"{name} ({game})";
+                case GameNameFormat.GameThenName: return $"{game} ({name})";
+                default: return game;
+            }
+        }
+
         internal static void FillFromCatalog(GameMetadata meta, string id, CatalogEntry entry, RecompLauncherLibrarySettings settings)
         {
             var dateSource = settings.ReleaseDateSource;
-            meta.Name = !string.IsNullOrWhiteSpace(entry?.Game) ? entry.Game
-                      : !string.IsNullOrWhiteSpace(entry?.Name) ? entry.Name
-                      : id;
+            meta.Name = BuildName(id, entry, settings.NameFormat);
 
             meta.Links = new List<Link>
             {

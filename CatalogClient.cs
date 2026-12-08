@@ -42,11 +42,24 @@ namespace RecompLauncherLibrary
         public List<CatalogEntry> SubGames { get; } = new List<CatalogEntry>();
 
         /// <summary>
+        /// For sub-games: the parent app's "name" (the recomp project title, e.g. "COGBox"). A sub-game's own
+        /// "name" is the title of the game it runs (e.g. "Gears of War 2"). Null for regular apps.
+        /// </summary>
+        public string ParentName { get; set; }
+
+        /// <summary>Catalog "origin": id of the platform the game was recompiled from (e.g. "n64"). Sub-games inherit their parent's.</summary>
+        public string Origin { get; set; }
+
+        /// <summary>Expanded <see cref="Origin"/> from the catalog's top-level "origins" list (e.g. "Nintendo 64"). Null if unknown.</summary>
+        public string OriginName { get; set; }
+
+        /// <summary>
         /// Fills every metadata field this entry lacks from its parent app. Only the identity fields
         /// (Id, Game, Name) are left alone, so a sub-game keeps its own name.
         /// </summary>
         internal void FillMissingFrom(CatalogEntry parent)
         {
+            Origin = Or(Origin, parent.Origin);
             Released = Or(Released, parent.Released);
             First = Or(First, parent.First);
             OriginalReleased = Or(OriginalReleased, parent.OriginalReleased);
@@ -191,6 +204,9 @@ namespace RecompLauncherLibrary
         private static Dictionary<string, CatalogEntry> ReadApps(JsonTextReader reader)
         {
             var result = new Dictionary<string, CatalogEntry>(StringComparer.Ordinal);
+            // The top-level "origins" list ({ "id": "n64", "name": "Nintendo 64" }) comes after the apps in the file,
+            // so the names are resolved once everything has been read.
+            var origins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             while (reader.Read())
             {
                 if (reader.TokenType != JsonToken.PropertyName)
@@ -199,7 +215,23 @@ namespace RecompLauncherLibrary
                 }
 
                 var property = (string)reader.Value;
-                if (property == "apps")
+                if (property == "origins")
+                {
+                    if (reader.Read() && reader.TokenType == JsonToken.StartArray)
+                    {
+                        while (reader.Read() && reader.TokenType == JsonToken.StartObject)
+                        {
+                            var item = JObject.Load(reader);
+                            var originId = item.Value<string>("id");
+                            var originName = item.Value<string>("name");
+                            if (!string.IsNullOrWhiteSpace(originId) && !string.IsNullOrWhiteSpace(originName))
+                            {
+                                origins[originId.Trim()] = originName.Trim();
+                            }
+                        }
+                    }
+                }
+                else if (property == "apps")
                 {
                     if (reader.Read() && reader.TokenType == JsonToken.StartArray)
                     {
@@ -219,6 +251,14 @@ namespace RecompLauncherLibrary
                 else
                 {
                     reader.Skip();
+                }
+            }
+
+            foreach (var entry in result.Values)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.Origin) && origins.TryGetValue(entry.Origin.Trim(), out var expanded))
+                {
+                    entry.OriginName = expanded;
                 }
             }
             return result;
@@ -282,6 +322,7 @@ namespace RecompLauncherLibrary
                         // Sub-games may have little or no metadata: whatever they lack comes from the parent app.
                         var sub = ParseEntry(item, id + LibraryFile.SubGameSeparator + subId);
                         sub.FillMissingFrom(entry);
+                        sub.ParentName = entry.Name;
                         entry.SubGames.Add(sub);
                         result[sub.Id] = sub;
                     }
@@ -298,6 +339,7 @@ namespace RecompLauncherLibrary
                 Id = id,
                 Game = o.Value<string>("game"),
                 Name = o.Value<string>("name"),
+                Origin = o.Value<string>("origin"),
                 Released = o.Value<string>("released"),
                 First = o.Value<string>("first"),
                 OriginalReleased = about?.Value<string>("released"),

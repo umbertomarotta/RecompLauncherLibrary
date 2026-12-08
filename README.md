@@ -33,6 +33,7 @@ If Playnite refuses to load the plugin because of an SDK version mismatch, lower
 | Setting | Description |
 | --- | --- |
 | RecompLauncher location | Folder containing `recomplauncher.exe`. Environment variables are supported. Default: `%LOCALAPPDATA%\RecompLauncher\` |
+| Game name format | How the Playnite name is built from `game` (the original game) and `name` (the recomp project): `game` (default), `name`, `name (game)`, `game (name)` or `game (origin)`, where `origin` is the catalog's `origin` id expanded through its top-level `origins` list (e.g. `n64` becomes `Nintendo 64`; no parentheses if the origin is missing or unknown). For sub-games (e.g. `cogbox--gears2`), `game` is the sub-game's own `name` and `name` is the parent app's `name`, so `name` alone would be identical for all of them and falls back to `name (game)`, e.g. `COGBox (Gears of War 2)`. If one of the two is missing the other is used alone. |
 | Release date metadata origin | Which date becomes the release date: last update (`released`), first release (`first`) or the original game (`about.released`, from IGDB). Falls back to `released` if the chosen date is missing. |
 | Preferred cover | Which catalog image becomes the cover: `cover` (default) or `grid`. The other one is used when the preferred one is missing. |
 | Features metadata origin | Which catalog list becomes Playnite's features: `features` (default) or `tags`. |
@@ -54,7 +55,7 @@ A game is added only if it is not already in Playnite. For new games the plugin 
 
 | Playnite field | Catalog source |
 | --- | --- |
-| Name | `game` (falls back to `name`, then the id) |
+| Name | `game` and `name`, per the setting (falls back to whichever exists, then the id) |
 | Release date | `released`, `first` or `about.released`, per the setting |
 | Icon / Cover / Background | `icon` / `cover` or `grid` (per the setting) / `hero` |
 | Links | RecompLauncher website (`https://recomplauncher.com/game/<id>`), `recomplauncher://game/<id>`, GitHub page from `repo`, IGDB page from `about.url` |

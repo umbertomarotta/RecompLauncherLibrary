@@ -33,6 +33,20 @@ namespace RecompLauncherLibrary
         Tags = 1
     }
 
+    public enum GameNameFormat
+    {
+        /// <summary>Catalog "game": the original game's name.</summary>
+        Game = 0,
+        /// <summary>Catalog "name": the recomp project's title.</summary>
+        Name = 1,
+        /// <summary>"name" ("game"), e.g. Ship of Harkinian (The Legend of Zelda: Ocarina of Time).</summary>
+        NameThenGame = 2,
+        /// <summary>"game" ("name"), e.g. The Legend of Zelda: Ocarina of Time (Ship of Harkinian).</summary>
+        GameThenName = 3,
+        /// <summary>"game" ("origin"), e.g. The Legend of Zelda: Ocarina of Time (Nintendo 64). "origin" is the catalog's origin id expanded through its "origins" list.</summary>
+        GameThenOrigin = 4
+    }
+
     public class RecompLauncherLibrarySettings : ObservableObject
     {
         public const string DefaultLocation = @"%LOCALAPPDATA%\RecompLauncher\";
@@ -94,6 +108,23 @@ namespace RecompLauncherLibrary
         {
             get => (int)FeaturesSource;
             set { FeaturesSource = (FeaturesSource)value; }
+        }
+
+        private GameNameFormat nameFormat = GameNameFormat.Game;
+
+        /// <summary>How the Playnite game name is built from the catalog "game" and "name" fields.</summary>
+        public GameNameFormat NameFormat
+        {
+            get => nameFormat;
+            set { nameFormat = value; OnPropertyChanged(); OnPropertyChanged(nameof(NameFormatIndex)); }
+        }
+
+        /// <summary>Index used by the settings combo box.</summary>
+        [DontSerialize]
+        public int NameFormatIndex
+        {
+            get => (int)NameFormat;
+            set { NameFormat = (GameNameFormat)value; }
         }
 
         /// <summary>Games the user chose to keep in Playnite although they were removed from RecompLauncher.</summary>
